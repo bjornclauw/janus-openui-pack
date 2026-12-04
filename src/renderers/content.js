@@ -4,12 +4,14 @@
 
   janus.openui.register("TextContent", (props, ctx) => {
     const size = props.size || "default";
-    return `<p class="janus-openui-text" data-size="${ctx.escape(size)}">${ctx.escape(props.text)}</p>`;
+    const markdown = J.markdownBlock(ctx, props.text);
+    const body = markdown != null ? markdown : ctx.escape(props.text);
+    return `<div class="janus-openui-text" data-size="${ctx.escape(size)}">${body}</div>`;
   });
 
   janus.openui.register("InlineHeader", (props, ctx) => {
-    const heading = props.heading ? `<h4>${ctx.escape(props.heading)}</h4>` : "";
-    const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+    const heading = props.heading ? `<h4>${J.markdownInline(ctx, props.heading)}</h4>` : "";
+    const description = props.description ? `<p>${J.markdownInline(ctx, props.description)}</p>` : "";
     return heading || description ? `<header class="janus-openui-inline-header">${heading}${description}</header>` : "";
   });
 
@@ -52,7 +54,10 @@
       if (!isVisible) return "";
       const variant = props.variant || "info";
       const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
-      const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+      const markdown = props.description ? J.markdownBlock(ctx, props.description) : null;
+      const description = props.description
+        ? `<div class="janus-openui-callout-description">${markdown != null ? markdown : ctx.escape(props.description)}</div>`
+        : "";
       return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}"${J.runtimeMissing(ctx)}>${title}${description}</div>`;
     },
     mount(container, props, ctx) {

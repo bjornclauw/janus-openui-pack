@@ -422,6 +422,10 @@
   font-size: 16px;
 }
 
+.janus-openui-step-details p {
+  margin: 0;
+}
+
 .janus-openui-text {
   margin: 0;
   color: var(--text-normal);
@@ -445,7 +449,8 @@
   font-size: var(--font-ui-medium, 14px);
 }
 
-.janus-openui-callout p {
+.janus-openui-callout p,
+.janus-openui-callout-description {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--font-ui-medium, 14px);
@@ -592,6 +597,7 @@
 
 .janus-openui-callout strong,
 .janus-openui-callout p,
+.janus-openui-callout-description,
 .janus-openui-inline-header h4,
 .janus-openui-inline-header p {
   font-size: 16px;
@@ -607,6 +613,12 @@
 
 .janus-openui-markdown {
   font-size: 16px;
+}
+
+.janus-openui-text p,
+.janus-openui-callout-description p,
+.janus-openui-step-details p {
+  margin: 0;
 }
 
 .janus-openui-tag {

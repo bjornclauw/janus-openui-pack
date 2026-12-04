@@ -1,3 +1,4 @@
+import { marked } from "/vendor/marked.mjs";
 import { createOpenUiMock } from "/contract/mock.mjs";
 
 const root = document.getElementById("root");
@@ -8,6 +9,7 @@ let mounts = [];
 let nextId = 0;
 let openui = null;
 let runtime = true;
+let iconMap = {};
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -22,6 +24,21 @@ function escapeHtml(value) {
 function formatNumber(value) {
   if (!Number.isFinite(value)) return "0";
   return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+}
+
+function hydrateLinks(text) {
+  return String(text ?? "").replace(/\[\[([^\]]+)\]\]/g, (_, target) =>
+    `<a class="internal-link" href="#" data-href="${target}">${target}</a>`);
+}
+
+function createTestRuntime() {
+  return createOpenUiMock({
+    markdown: {
+      render: text => marked.parse(hydrateLinks(text)),
+      renderInline: text => marked.parseInline(hydrateLinks(text))
+    },
+    icon: name => iconMap[name] || ""
+  });
 }
 
 function makeContext() {
@@ -80,7 +97,7 @@ function render(tree, withRuntime) {
   cleanups = [];
   mounts = [];
   nextId = 0;
-  openui = runtime ? createOpenUiMock() : null;
+  openui = runtime ? createTestRuntime() : null;
 
   const ctx = makeContext();
   try {
@@ -116,9 +133,14 @@ window.addEventListener("message", event => {
   if (message.type === "guide") document.documentElement.dataset.guide = message.enabled ? "true" : "false";
 });
 
-fetch("/render.js")
-  .then(response => response.text())
-  .then(source => {
+Promise.all([
+  fetch("/render.js").then(response => response.text()),
+  fetch("/workbench/dist/icons.json")
+    .then(response => response.ok ? response.json() : {})
+    .catch(() => ({}))
+])
+  .then(([source, icons]) => {
+    iconMap = icons || {};
     new Function("janus", source)({
       openui: {
         register(name, renderer) {

@@ -30,15 +30,15 @@
     const variant = subtextVariant || "text";
     const tone = subtextTone(variant, subtext);
     const toneAttr = tone ? ` data-tone="${ctx.escape(tone)}"` : "";
-    return `<span class="janus-openui-textline-subtext" data-variant="${ctx.escape(variant)}"${toneAttr}>${ctx.escape(subtext)}</span>`;
+    return `<span class="janus-openui-textline-subtext" data-variant="${ctx.escape(variant)}"${toneAttr}>${J.markdownInline(ctx, subtext)}</span>`;
   }
 
   function textline(kind, props, ctx) {
     const variant = props.variant || "text";
     const size = props.size || "sm";
     const value = kind === "bold"
-      ? `<strong class="janus-openui-textline-value">${ctx.escape(props.value)}</strong>`
-      : `<span class="janus-openui-textline-value">${ctx.escape(props.value)}</span>`;
+      ? `<strong class="janus-openui-textline-value">${J.markdownInline(ctx, props.value)}</strong>`
+      : `<span class="janus-openui-textline-value">${J.markdownInline(ctx, props.value)}</span>`;
     return `<span class="janus-openui-textline" data-kind="${kind}" data-variant="${ctx.escape(variant)}" data-size="${ctx.escape(size)}">${value}${subtextMarkup(props.subtext, props.subtextVariant, ctx)}</span>`;
   }
 
@@ -48,10 +48,10 @@
 
   function titleBody(title, subtitle, bold, ctx) {
     const titleMarkup = title != null && title !== ""
-      ? `<span class="janus-openui-mediatitle"${bold === true ? ' data-bold="true"' : ""}>${ctx.escape(title)}</span>`
+      ? `<span class="janus-openui-mediatitle"${bold === true ? ' data-bold="true"' : ""}>${J.markdownInline(ctx, title)}</span>`
       : "";
     const subtitleMarkup = subtitle != null && subtitle !== ""
-      ? `<span class="janus-openui-mediasubtitle">${ctx.escape(subtitle)}</span>`
+      ? `<span class="janus-openui-mediasubtitle">${J.markdownInline(ctx, subtitle)}</span>`
       : "";
     return titleMarkup || subtitleMarkup
       ? `<span class="janus-openui-mediabody">${titleMarkup}${subtitleMarkup}</span>`
@@ -79,14 +79,16 @@
       ? ` style="width:${Math.round(props.imageSize)}px;height:${Math.round(props.imageSize)}px"`
       : "";
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
-    const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(props.src)}" alt="${alt}" loading="lazy"${size}>`;
+    const src = J.resolveAsset(ctx, props.src);
+    const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy"${size}>`;
     return `<span class="janus-openui-mediatext" data-layout="${ctx.escape(layout)}">${image}${titleBody(props.title, props.subtitle, props.bold, ctx)}${trailingMetric(props, ctx)}</span>`;
   });
 
   janus.openui.register("ImageTextLarge", (props, ctx) => {
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
+    const src = J.resolveAsset(ctx, props.src);
     const image = props.src
-      ? `<img class="janus-openui-bannerimage" src="${ctx.escape(props.src)}" alt="${alt}" loading="lazy">`
+      ? `<img class="janus-openui-bannerimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy">`
       : "";
     return `<span class="janus-openui-bannertext">${image}${titleBody(props.title, props.subtitle, props.bold !== false, ctx)}${trailingMetric(props, ctx)}</span>`;
   });
@@ -163,7 +165,7 @@
       ? `<span class="janus-openui-context-title-text">${ctx.escape(props.title)}</span>`
       : ctx.renderChildren(props.title);
     const body = props.body != null && props.body !== ""
-      ? `<p class="janus-openui-context-body">${ctx.escape(props.body)}</p>`
+      ? `<p class="janus-openui-context-body">${J.markdownInline(ctx, props.body)}</p>`
       : "";
     const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
     const bg = bgSrc

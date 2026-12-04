@@ -144,8 +144,9 @@
     if (!items.length) return "";
     const steps = items.map((item, index) => {
       const status = item.status === "done" || item.status === "current" || item.status === "todo" ? item.status : "";
+      const markdown = item.details != null && item.details !== "" ? J.markdownBlock(ctx, item.details) : null;
       const details = item.details != null && item.details !== ""
-        ? `<p class="janus-openui-step-details">${ctx.escape(item.details)}</p>`
+        ? `<div class="janus-openui-step-details">${markdown != null ? markdown : ctx.escape(item.details)}</div>`
         : "";
       return `<li class="janus-openui-step"${status ? ` data-status="${ctx.escape(status)}"` : ""}>` +
         `<span class="janus-openui-step-marker" aria-hidden="true">${index + 1}</span>` +

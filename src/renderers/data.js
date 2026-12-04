@@ -11,13 +11,8 @@
 
   janus.openui.register("Icon", (props, ctx) => {
     const name = String(props.name ?? "");
-    const glyph = J.iconGlyph(name);
-    const host = ctx.openui && typeof ctx.openui.icon === "function"
-      ? ctx.openui.icon(name, props.category ? String(props.category) : undefined)
-      : null;
-    const content = host != null && host !== "" ? host : glyph;
     const category = props.category ? ` data-category="${ctx.escape(props.category)}"` : "";
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${content}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, props.category)}</span>`;
   });
 
   janus.openui.register("Table", (props, ctx) => {
@@ -57,7 +52,7 @@
 
   function entityRow(row, ctx, extra) {
     const rightVariant = row.rightVariant === "number" ? "number" : "text";
-    return `<div class="janus-openui-entity-row"${extra || ""}><dt>${ctx.escape(row.left ?? "")}</dt><dd data-variant="${rightVariant}">${ctx.escape(row.right ?? "")}</dd></div>`;
+    return `<div class="janus-openui-entity-row"${extra || ""}><dt>${J.markdownInline(ctx, row.left ?? "")}</dt><dd data-variant="${rightVariant}">${J.markdownInline(ctx, row.right ?? "")}</dd></div>`;
   }
 
   janus.openui.register("EntityList", (props, ctx) => {

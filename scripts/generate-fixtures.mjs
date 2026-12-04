@@ -46,6 +46,7 @@ function stringValue(component, key, spec) {
   if (lower === "codestring") return JSON.stringify("const answer = 42;");
   if (lower === "textmarkdown") return JSON.stringify("Sample **markdown** text.");
   if (lower.endsWith("alt")) return JSON.stringify("Sample image");
+  if (component === "Icon" && lower === "name") return JSON.stringify("star");
   if (lower === "name") return JSON.stringify("sample");
   if (lower === "key") return JSON.stringify("name");
   if (lower === "id") return JSON.stringify("1");

@@ -46,10 +46,10 @@
       if (rendered && !rendered.includes("janus-openui-missing")) return rendered;
       const inner = icon.props && typeof icon.props === "object" ? icon.props : icon;
       const name = inner && typeof inner.name === "string" ? inner.name : String(inner.name ?? "");
-      return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconGlyph(name)}</span>`;
+      return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, inner.category)}</span>`;
     }
     const name = String(icon);
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconGlyph(name)}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name)}</span>`;
   }
 
   janus.openui.register("Button", {

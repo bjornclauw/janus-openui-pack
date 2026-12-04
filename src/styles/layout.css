@@ -419,3 +419,7 @@
 .janus-openui-step-marker {
   font-size: 16px;
 }
+
+.janus-openui-step-details p {
+  margin: 0;
+}

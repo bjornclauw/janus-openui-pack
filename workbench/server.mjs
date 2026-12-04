@@ -72,6 +72,7 @@ const server = createServer((request, response) => {
   if (pathname === "/render.js") return sendFile(response, join(root, "render.js"));
   if (pathname === "/style.css") return sendFile(response, join(root, "style.css"));
   if (pathname === "/contract/mock.mjs") return sendFile(response, join(root, "contract", "mock.mjs"));
+  if (pathname === "/vendor/marked.mjs") return sendFile(response, join(root, "node_modules", "marked", "lib", "marked.esm.js"));
 
   response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
   response.end("Not found");

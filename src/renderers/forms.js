@@ -610,8 +610,9 @@
         const checked = selected.includes(value) ? " checked" : "";
         const inputType = type === "single" ? "radio" : "checkbox";
         const media = item.topContent ? `<span class="janus-openui-option-media">${ctx.renderChildren(item.topContent)}</span>` : "";
-        const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${ctx.escape(item.subtitle)}</span>` : "";
-        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${ctx.escape(item.title ?? value)}</span>${subtitle}</span></label>`;
+        const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${J.markdownInline(ctx, item.subtitle)}</span>` : "";
+        const title = item.title != null ? J.markdownInline(ctx, item.title) : ctx.escape(value);
+        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${title}</span>${subtitle}</span></label>`;
       }).join("");
       return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}</div>`;
     },

@@ -97,7 +97,7 @@ interface OpenUiRuntimeContext {
   }): void;
   formValidation: FormValidationContextValue | null;
 
-  markdown?: { render(text: string): string };
+  markdown?: { render(text: string): string; renderInline?(text: string): string };
   icon?: (name: string, category?: string) => string;
   highlight?: (code: string, language: string) => string;
   resolveAsset?: (src: string) => string;
@@ -142,7 +142,8 @@ interface FormValidationContextValue {
 - **`setDefaultValue`** — hydrate a default after streaming stops, only when no value exists.
 - **`formValidation`** — request validation and display errors. It is `null` outside a form.
 - **Host bridges** — optional; feature-detect and keep a local fallback.
-  - `markdown.render` for Markdown.
+  - `markdown.render` for block Markdown; `markdown.renderInline` for inline Markdown
+    (optional, feature-detect it).
   - `icon` for Lucide/Obsidian icons.
   - `highlight` for code highlighting.
   - `resolveAsset` for vault image paths.

@@ -214,7 +214,14 @@ export function createOpenUiMock(options = {}) {
     setFieldValue,
     setDefaultValue,
     formValidation,
-    markdown: options.markdown ?? { render: text => String(text) },
+    markdown: {
+      render: options.markdown && typeof options.markdown.render === "function"
+        ? options.markdown.render
+        : text => String(text),
+      ...(options.markdown && typeof options.markdown.renderInline === "function"
+        ? { renderInline: options.markdown.renderInline }
+        : {})
+    },
     icon: options.icon,
     highlight: options.highlight,
     resolveAsset: options.resolveAsset,

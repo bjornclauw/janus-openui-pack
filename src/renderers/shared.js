@@ -242,6 +242,34 @@ const JanusOpenUI = (() => {
     };
   }
 
+  // Block Markdown: return the host HTML, or null so the caller can keep its escaped fallback.
+  function markdownBlock(ctx, text) {
+    const bridge = ctx && ctx.openui && ctx.openui.markdown;
+    if (!bridge || typeof bridge.render !== "function") return null;
+    const html = bridge.render(String(text ?? ""));
+    return html == null || html === "" ? null : String(html);
+  }
+
+  // Inline Markdown: feature-detect renderInline and fall back to escaped text.
+  function markdownInline(ctx, text) {
+    const bridge = ctx && ctx.openui && ctx.openui.markdown;
+    if (bridge && typeof bridge.renderInline === "function") {
+      const html = bridge.renderInline(String(text ?? ""));
+      if (html != null && html !== "") return String(html);
+    }
+    return ctx.escape(text ?? "");
+  }
+
+  // Host icon SVG, or the local glyph when the bridge is absent or returns nothing.
+  function iconHtml(ctx, name, category) {
+    const bridge = ctx && ctx.openui && ctx.openui.icon;
+    if (typeof bridge === "function") {
+      const html = bridge(String(name ?? ""), category === undefined ? undefined : String(category));
+      if (html != null && html !== "") return String(html);
+    }
+    return iconGlyph(name);
+  }
+
   function resolveAsset(ctx, src) {
     if (!src) return src;
     const resolver = ctx && ctx.openui && ctx.openui.resolveAsset;
@@ -279,6 +307,9 @@ const JanusOpenUI = (() => {
     runtimeMissing,
     formName,
     resolveAsset,
+    markdownBlock,
+    markdownInline,
+    iconHtml,
     responsiveChart,
     uid
   };

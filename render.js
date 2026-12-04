@@ -245,6 +245,34 @@ const JanusOpenUI = (() => {
     };
   }
 
+  // Block Markdown: return the host HTML, or null so the caller can keep its escaped fallback.
+  function markdownBlock(ctx, text) {
+    const bridge = ctx && ctx.openui && ctx.openui.markdown;
+    if (!bridge || typeof bridge.render !== "function") return null;
+    const html = bridge.render(String(text ?? ""));
+    return html == null || html === "" ? null : String(html);
+  }
+
+  // Inline Markdown: feature-detect renderInline and fall back to escaped text.
+  function markdownInline(ctx, text) {
+    const bridge = ctx && ctx.openui && ctx.openui.markdown;
+    if (bridge && typeof bridge.renderInline === "function") {
+      const html = bridge.renderInline(String(text ?? ""));
+      if (html != null && html !== "") return String(html);
+    }
+    return ctx.escape(text ?? "");
+  }
+
+  // Host icon SVG, or the local glyph when the bridge is absent or returns nothing.
+  function iconHtml(ctx, name, category) {
+    const bridge = ctx && ctx.openui && ctx.openui.icon;
+    if (typeof bridge === "function") {
+      const html = bridge(String(name ?? ""), category === undefined ? undefined : String(category));
+      if (html != null && html !== "") return String(html);
+    }
+    return iconGlyph(name);
+  }
+
   function resolveAsset(ctx, src) {
     if (!src) return src;
     const resolver = ctx && ctx.openui && ctx.openui.resolveAsset;
@@ -282,6 +310,9 @@ const JanusOpenUI = (() => {
     runtimeMissing,
     formName,
     resolveAsset,
+    markdownBlock,
+    markdownInline,
+    iconHtml,
     responsiveChart,
     uid
   };
@@ -433,8 +464,9 @@ const JanusOpenUI = (() => {
     if (!items.length) return "";
     const steps = items.map((item, index) => {
       const status = item.status === "done" || item.status === "current" || item.status === "todo" ? item.status : "";
+      const markdown = item.details != null && item.details !== "" ? J.markdownBlock(ctx, item.details) : null;
       const details = item.details != null && item.details !== ""
-        ? `<p class="janus-openui-step-details">${ctx.escape(item.details)}</p>`
+        ? `<div class="janus-openui-step-details">${markdown != null ? markdown : ctx.escape(item.details)}</div>`
         : "";
       return `<li class="janus-openui-step"${status ? ` data-status="${ctx.escape(status)}"` : ""}>` +
         `<span class="janus-openui-step-marker" aria-hidden="true">${index + 1}</span>` +
@@ -549,12 +581,14 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("TextContent", (props, ctx) => {
     const size = props.size || "default";
-    return `<p class="janus-openui-text" data-size="${ctx.escape(size)}">${ctx.escape(props.text)}</p>`;
+    const markdown = J.markdownBlock(ctx, props.text);
+    const body = markdown != null ? markdown : ctx.escape(props.text);
+    return `<div class="janus-openui-text" data-size="${ctx.escape(size)}">${body}</div>`;
   });
 
   janus.openui.register("InlineHeader", (props, ctx) => {
-    const heading = props.heading ? `<h4>${ctx.escape(props.heading)}</h4>` : "";
-    const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+    const heading = props.heading ? `<h4>${J.markdownInline(ctx, props.heading)}</h4>` : "";
+    const description = props.description ? `<p>${J.markdownInline(ctx, props.description)}</p>` : "";
     return heading || description ? `<header class="janus-openui-inline-header">${heading}${description}</header>` : "";
   });
 
@@ -597,7 +631,10 @@ const JanusOpenUI = (() => {
       if (!isVisible) return "";
       const variant = props.variant || "info";
       const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
-      const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+      const markdown = props.description ? J.markdownBlock(ctx, props.description) : null;
+      const description = props.description
+        ? `<div class="janus-openui-callout-description">${markdown != null ? markdown : ctx.escape(props.description)}</div>`
+        : "";
       return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}"${J.runtimeMissing(ctx)}>${title}${description}</div>`;
     },
     mount(container, props, ctx) {
@@ -688,13 +725,8 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("Icon", (props, ctx) => {
     const name = String(props.name ?? "");
-    const glyph = J.iconGlyph(name);
-    const host = ctx.openui && typeof ctx.openui.icon === "function"
-      ? ctx.openui.icon(name, props.category ? String(props.category) : undefined)
-      : null;
-    const content = host != null && host !== "" ? host : glyph;
     const category = props.category ? ` data-category="${ctx.escape(props.category)}"` : "";
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${content}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, props.category)}</span>`;
   });
 
   janus.openui.register("Table", (props, ctx) => {
@@ -734,7 +766,7 @@ const JanusOpenUI = (() => {
 
   function entityRow(row, ctx, extra) {
     const rightVariant = row.rightVariant === "number" ? "number" : "text";
-    return `<div class="janus-openui-entity-row"${extra || ""}><dt>${ctx.escape(row.left ?? "")}</dt><dd data-variant="${rightVariant}">${ctx.escape(row.right ?? "")}</dd></div>`;
+    return `<div class="janus-openui-entity-row"${extra || ""}><dt>${J.markdownInline(ctx, row.left ?? "")}</dt><dd data-variant="${rightVariant}">${J.markdownInline(ctx, row.right ?? "")}</dd></div>`;
   }
 
   janus.openui.register("EntityList", (props, ctx) => {
@@ -944,15 +976,15 @@ const JanusOpenUI = (() => {
     const variant = subtextVariant || "text";
     const tone = subtextTone(variant, subtext);
     const toneAttr = tone ? ` data-tone="${ctx.escape(tone)}"` : "";
-    return `<span class="janus-openui-textline-subtext" data-variant="${ctx.escape(variant)}"${toneAttr}>${ctx.escape(subtext)}</span>`;
+    return `<span class="janus-openui-textline-subtext" data-variant="${ctx.escape(variant)}"${toneAttr}>${J.markdownInline(ctx, subtext)}</span>`;
   }
 
   function textline(kind, props, ctx) {
     const variant = props.variant || "text";
     const size = props.size || "sm";
     const value = kind === "bold"
-      ? `<strong class="janus-openui-textline-value">${ctx.escape(props.value)}</strong>`
-      : `<span class="janus-openui-textline-value">${ctx.escape(props.value)}</span>`;
+      ? `<strong class="janus-openui-textline-value">${J.markdownInline(ctx, props.value)}</strong>`
+      : `<span class="janus-openui-textline-value">${J.markdownInline(ctx, props.value)}</span>`;
     return `<span class="janus-openui-textline" data-kind="${kind}" data-variant="${ctx.escape(variant)}" data-size="${ctx.escape(size)}">${value}${subtextMarkup(props.subtext, props.subtextVariant, ctx)}</span>`;
   }
 
@@ -962,10 +994,10 @@ const JanusOpenUI = (() => {
 
   function titleBody(title, subtitle, bold, ctx) {
     const titleMarkup = title != null && title !== ""
-      ? `<span class="janus-openui-mediatitle"${bold === true ? ' data-bold="true"' : ""}>${ctx.escape(title)}</span>`
+      ? `<span class="janus-openui-mediatitle"${bold === true ? ' data-bold="true"' : ""}>${J.markdownInline(ctx, title)}</span>`
       : "";
     const subtitleMarkup = subtitle != null && subtitle !== ""
-      ? `<span class="janus-openui-mediasubtitle">${ctx.escape(subtitle)}</span>`
+      ? `<span class="janus-openui-mediasubtitle">${J.markdownInline(ctx, subtitle)}</span>`
       : "";
     return titleMarkup || subtitleMarkup
       ? `<span class="janus-openui-mediabody">${titleMarkup}${subtitleMarkup}</span>`
@@ -993,14 +1025,16 @@ const JanusOpenUI = (() => {
       ? ` style="width:${Math.round(props.imageSize)}px;height:${Math.round(props.imageSize)}px"`
       : "";
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
-    const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(props.src)}" alt="${alt}" loading="lazy"${size}>`;
+    const src = J.resolveAsset(ctx, props.src);
+    const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy"${size}>`;
     return `<span class="janus-openui-mediatext" data-layout="${ctx.escape(layout)}">${image}${titleBody(props.title, props.subtitle, props.bold, ctx)}${trailingMetric(props, ctx)}</span>`;
   });
 
   janus.openui.register("ImageTextLarge", (props, ctx) => {
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
+    const src = J.resolveAsset(ctx, props.src);
     const image = props.src
-      ? `<img class="janus-openui-bannerimage" src="${ctx.escape(props.src)}" alt="${alt}" loading="lazy">`
+      ? `<img class="janus-openui-bannerimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy">`
       : "";
     return `<span class="janus-openui-bannertext">${image}${titleBody(props.title, props.subtitle, props.bold !== false, ctx)}${trailingMetric(props, ctx)}</span>`;
   });
@@ -1077,7 +1111,7 @@ const JanusOpenUI = (() => {
       ? `<span class="janus-openui-context-title-text">${ctx.escape(props.title)}</span>`
       : ctx.renderChildren(props.title);
     const body = props.body != null && props.body !== ""
-      ? `<p class="janus-openui-context-body">${ctx.escape(props.body)}</p>`
+      ? `<p class="janus-openui-context-body">${J.markdownInline(ctx, props.body)}</p>`
       : "";
     const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
     const bg = bgSrc
@@ -2210,8 +2244,9 @@ const JanusOpenUI = (() => {
         const checked = selected.includes(value) ? " checked" : "";
         const inputType = type === "single" ? "radio" : "checkbox";
         const media = item.topContent ? `<span class="janus-openui-option-media">${ctx.renderChildren(item.topContent)}</span>` : "";
-        const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${ctx.escape(item.subtitle)}</span>` : "";
-        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${ctx.escape(item.title ?? value)}</span>${subtitle}</span></label>`;
+        const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${J.markdownInline(ctx, item.subtitle)}</span>` : "";
+        const title = item.title != null ? J.markdownInline(ctx, item.title) : ctx.escape(value);
+        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${title}</span>${subtitle}</span></label>`;
       }).join("");
       return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}</div>`;
     },
@@ -2359,10 +2394,10 @@ const JanusOpenUI = (() => {
       if (rendered && !rendered.includes("janus-openui-missing")) return rendered;
       const inner = icon.props && typeof icon.props === "object" ? icon.props : icon;
       const name = inner && typeof inner.name === "string" ? inner.name : String(inner.name ?? "");
-      return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconGlyph(name)}</span>`;
+      return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, inner.category)}</span>`;
     }
     const name = String(icon);
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconGlyph(name)}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name)}</span>`;
   }
 
   janus.openui.register("Button", {

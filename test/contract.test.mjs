@@ -8,6 +8,7 @@ import { createOpenUiMock } from "../contract/mock.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(readFileSync(join(root, "pack.json"), "utf8"));
+const renderSource = readFileSync(join(root, "render.js"), "utf8");
 
 test("contract mock stores state and records state-field changes", () => {
   const openui = createOpenUiMock({ state: { visible: true } });
@@ -71,6 +72,40 @@ test("contract mock hydrates defaults only when the field is empty", () => {
     defaultValue: "Grace"
   });
   assert.equal(openui.getFieldValue("check", "name"), "Ada");
+});
+
+test("host markdown renders block and inline wikilinks", () => {
+  const openui = createOpenUiMock({
+    markdown: {
+      render: text => `<p class="md-block">${text}</p>`,
+      renderInline: text => `<a class="md-inline">${text}</a>`
+    }
+  });
+  const harness = createHarness(manifest, renderSource, { openui });
+
+  const block = harness.render('root = Stack([TextContent("[[Block]]")])');
+  assert.match(block, /<div class="janus-openui-text"[^>]*><p class="md-block">\[\[Block\]\]<\/p><\/div>/);
+
+  const inline = harness.render('root = Stack([BoldText("text", "[[Inline]]", null, "text", "md")])');
+  assert.match(inline, /<a class="md-inline">\[\[Inline\]\]<\/a>/);
+
+  const callout = harness.render('root = Stack([Callout("info", "Title", "[[Callout]]")])');
+  assert.match(callout, /janus-openui-callout-description"><p class="md-block">\[\[Callout\]\]/);
+
+  const steps = harness.render('root = Stack([Steps([StepsItem("Step", "[[Step]]")])])');
+  assert.match(steps, /janus-openui-step-details"><p class="md-block">\[\[Step\]\]/);
+});
+
+test("host icon and asset bridges are used", () => {
+  const openui = createOpenUiMock({
+    icon: name => `<svg data-bridge-icon="${name}"></svg>`,
+    resolveAsset: src => `app://${src}`
+  });
+  const harness = createHarness(manifest, renderSource, { openui });
+  const markup = harness.render('root = Stack([Icon("star"), Image("Alt", "image.png")])');
+
+  assert.match(markup, /<svg data-bridge-icon="star"><\/svg>/);
+  assert.match(markup, /src="app:\/\/image\.png"/);
 });
 
 test("the harness passes ctx.openui to renderers", () => {
