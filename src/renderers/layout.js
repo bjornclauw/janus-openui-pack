@@ -155,6 +155,15 @@
     return `<ol class="janus-openui-steps">${steps}</ol>`;
   });
 
+  // Lucide-style chevron for the carousel controls, with a glyph fallback when the
+  // host icon bridge is unavailable.
+  function carouselIcon(ctx, name) {
+    const html = J.iconHtml(ctx, name);
+    if (html) return html;
+    const path = name === "chevron-left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5";
+    return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
   janus.openui.register("Carousel", {
     render(props, ctx) {
       const slides = Array.isArray(props.children) ? props.children : [];
@@ -164,29 +173,70 @@
         `<div class="janus-openui-carousel-slide">${ctx.renderChildren(slide)}</div>`
       ).join("");
       return `<div class="janus-openui-carousel" data-variant="${ctx.escape(variant)}">` +
-        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div></div>`;
+        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div>` +
+        `<button type="button" class="janus-openui-carousel-button" data-carousel-prev hidden aria-label="Previous slide">${carouselIcon(ctx, "chevron-left")}</button>` +
+        `<button type="button" class="janus-openui-carousel-button" data-carousel-next hidden aria-label="Next slide">${carouselIcon(ctx, "chevron-right")}</button>` +
+        `</div>`;
     },
     mount(container, props, ctx) {
       const track = container.querySelector(".janus-openui-carousel-track");
       const prev = container.querySelector("[data-carousel-prev]");
       const next = container.querySelector("[data-carousel-next]");
       if (!track) return () => {};
-      function step() {
-        const slide = track.querySelector(".janus-openui-carousel-slide");
-        const width = slide ? slide.clientWidth : track.clientWidth;
-        return width > 0 ? width : track.clientWidth;
+
+      const root = track.parentElement;
+      function show(button, visible) {
+        if (!button) return;
+        button.hidden = !visible;
+        if (visible && !button.parentNode) {
+          if (button === prev && next && next.parentNode) root.insertBefore(prev, next);
+          else root.appendChild(button);
+        } else if (!visible && button.parentNode) {
+          button.remove();
+        }
       }
-      function onPrev() {
-        track.scrollBy({ left: -step(), behavior: "smooth" });
+
+      function scrollTo(direction) {
+        const slides = Array.from(track.children);
+        if (!slides.length) return;
+        const bounds = track.getBoundingClientRect();
+        const visibleIndex = slides.findIndex(slide => slide.getBoundingClientRect().left >= bounds.left - 1);
+        const current = visibleIndex === -1 ? slides.length - 1 : visibleIndex;
+        const index = direction === "left"
+          ? Math.max(0, current - 1)
+          : Math.min(slides.length - 1, current + 1);
+        const target = slides[index];
+        if (!target) return;
+        const left = target.getBoundingClientRect().left - bounds.left + track.scrollLeft;
+        track.scrollTo({ left, behavior: "smooth" });
       }
-      function onNext() {
-        track.scrollBy({ left: step(), behavior: "smooth" });
+
+      const onPrev = () => scrollTo("left");
+      const onNext = () => scrollTo("right");
+
+      function update() {
+        const max = track.scrollWidth - track.clientWidth;
+        show(prev, track.scrollLeft > 1);
+        show(next, max > 1 && track.scrollLeft < max - 1);
       }
+
+      update();
       if (prev) prev.addEventListener("click", onPrev);
       if (next) next.addEventListener("click", onNext);
+      track.addEventListener("scroll", update, { passive: true });
+      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+      if (resize) resize.observe(track);
+      const mutation = typeof MutationObserver === "function"
+        ? new MutationObserver(update)
+        : null;
+      if (mutation) mutation.observe(track, { childList: true, subtree: true });
+
       return () => {
         if (prev) prev.removeEventListener("click", onPrev);
         if (next) next.removeEventListener("click", onNext);
+        track.removeEventListener("scroll", update);
+        if (resize) resize.disconnect();
+        if (mutation) mutation.disconnect();
       };
     }
   });

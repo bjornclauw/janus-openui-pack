@@ -80,6 +80,10 @@ function labelText(element, document) {
 }
 
 function nameOf(element, document) {
+  // A button's visible text is its structural name. Icon-only buttons fall back to
+  // unnamed on both sides; their aria-label is accessibility, not visible structure.
+  if (element.tagName === "BUTTON") return textWithin(element, document);
+
   const aria = element.getAttribute("aria-label");
   if (aria) return aria.trim();
 
@@ -95,7 +99,6 @@ function nameOf(element, document) {
   const wrapping = element.closest("label");
   if (wrapping) return textWithin(wrapping, document);
 
-  if (element.tagName === "BUTTON") return textWithin(element, document);
   if (element.getAttribute("placeholder")) return element.getAttribute("placeholder").trim();
   if (element.getAttribute("title")) return element.getAttribute("title").trim();
   return "";

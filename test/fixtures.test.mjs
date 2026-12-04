@@ -12,8 +12,8 @@ const harness = createHarness(manifest, readFileSync(join(root, "render.js"), "u
 const fixtures = buildFixtures(manifest);
 const fixturesPath = join(root, "workbench", "fixtures.json");
 
-function contains(tree, name) {
-  let found = false;
+function findNode(tree, name) {
+  let found = null;
   const walk = value => {
     if (found || value === null || value === undefined) return;
     if (Array.isArray(value)) {
@@ -21,11 +21,31 @@ function contains(tree, name) {
       return;
     }
     if (typeof value !== "object") return;
-    if (value.typeName === name) found = true;
+    if (value.typeName === name) found = value;
     Object.values(value).forEach(walk);
   };
   walk(tree);
   return found;
+}
+
+function contains(tree, name) {
+  return Boolean(findNode(tree, name));
+}
+
+function countNodes(tree, name) {
+  let count = 0;
+  const walk = value => {
+    if (value === null || value === undefined) return;
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (typeof value !== "object") return;
+    if (value.typeName === name) count += 1;
+    Object.values(value).forEach(walk);
+  };
+  walk(tree);
+  return count;
 }
 
 test("the generator covers every component", () => {
@@ -55,6 +75,76 @@ test("data-only components are shown inside a parent", () => {
     const parent = fixtures.contexts[name];
     assert.ok(parent, `${name} has no parent context`);
     assert.ok(contains(harness.parse(fixtures.programs[name]), name), `${name} is missing from its context`);
+  }
+});
+
+test("data-only fixtures show exactly one item inside their block", () => {
+  for (const name of DATA_ONLY) {
+    if (!fixtures.contexts[name]) continue; // Slice has no parent block.
+    const tree = harness.parse(fixtures.programs[name]);
+    assert.equal(countNodes(tree, name), 1, `${name} appears more than once in its fixture`);
+  }
+});
+
+test("array props generate several entries", () => {
+  const cases = [
+    ["Accordion", "items"],
+    ["Tabs", "items"],
+    ["Steps", "items"],
+    ["ListBlock", "items"],
+    ["Buttons", "buttons"],
+    ["Table", "columns"],
+    ["EntityList", "rows"],
+    ["ImageGallery", "images"],
+    ["Chips", "items"],
+    ["OptionCards", "items"],
+    ["CheckBoxGroup", "items"],
+    ["RadioGroup", "items"],
+    ["Select", "items"],
+    ["SwitchGroup", "items"],
+    ["VisualCardBlock", "items"],
+    ["CompositeCardBlock", "items"]
+  ];
+
+  for (const [component, key] of cases) {
+    const node = findNode(harness.parse(fixtures.programs[component]), component);
+    assert.ok(node, `${component} is missing`);
+    assert.ok(Array.isArray(node.props[key]), `${component}.${key} is not an array`);
+    assert.ok(node.props[key].length >= 2, `${component}.${key} has only ${node.props[key].length} entry`);
+  }
+});
+
+test("nested entries get several elements", () => {
+  const carousel = findNode(harness.parse(fixtures.programs.Carousel), "Carousel");
+  assert.ok(carousel.props.children.length >= 2, "Carousel has fewer than two slides");
+  for (const slide of carousel.props.children) {
+    assert.ok(Array.isArray(slide) && slide.length >= 2, "a Carousel slide has fewer than two blocks");
+  }
+
+  const card = findNode(harness.parse(fixtures.programs.Card), "Card");
+  const types = card.props.children.map(child => child.typeName);
+  assert.ok(types.includes("CardHeader"), "Card has no CardHeader");
+  assert.ok(types.length >= 2, "Card only has one child");
+
+  for (const name of ["BarChart", "LineChart", "AreaChart", "RadarChart", "HorizontalBarChart"]) {
+    const node = findNode(harness.parse(fixtures.programs[name]), name);
+    assert.ok(node.props.labels.length >= 3, `${name} has fewer than three labels`);
+    assert.ok(node.props.series.length >= 2, `${name} has fewer than two series`);
+    for (const series of node.props.series) {
+      assert.equal(series.props.values.length, node.props.labels.length, `${name} series length differs from labels`);
+    }
+  }
+
+  for (const name of ["PieChart", "RadialChart", "SingleStackedBarChart"]) {
+    const node = findNode(harness.parse(fixtures.programs[name]), name);
+    assert.ok(node.props.labels.length >= 3, `${name} has fewer than three labels`);
+    assert.equal(node.props.values.length, node.props.labels.length, `${name} values differ from labels`);
+  }
+
+  const scatter = findNode(harness.parse(fixtures.programs.ScatterChart), "ScatterChart");
+  assert.ok(scatter.props.datasets.length >= 2, "ScatterChart has fewer than two datasets");
+  for (const set of scatter.props.datasets) {
+    assert.ok(set.props.points.length >= 2, "a ScatterSeries has fewer than two points");
   }
 });
 

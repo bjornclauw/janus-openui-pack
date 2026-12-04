@@ -72,21 +72,23 @@
   flex: 1 1 16rem;
 }
 
+/* Upstream's default "card" variant is flat; "sunk" is the recessed panel. */
 .janus-openui-card {
-  padding: 1rem;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 8px);
-  background: var(--background-secondary);
+  box-sizing: border-box;
+  border: 1px solid transparent;
 }
 
 .janus-openui-card[data-variant="sunk"] {
+  padding: 1rem;
+  border-color: var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
   background: var(--background-primary);
 }
 
 .janus-openui-card[data-variant="clear"] {
+  padding-inline: 1rem;
   border-color: transparent;
   background: transparent;
-  padding-inline: 0;
 }
 
 .janus-openui-card-header h3,
@@ -293,6 +295,7 @@
 
 /* Carousel */
 .janus-openui-carousel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: .4rem;
@@ -300,17 +303,75 @@
 }
 
 .janus-openui-carousel-track {
+  position: relative;
   display: flex;
   gap: .75rem;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  padding-bottom: .25rem;
+  /* Reclaim the scrollbar row: hide the bar and keep the extra height as breathing room. */
+  padding-bottom: 1rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.janus-openui-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.janus-openui-carousel-button {
+  position: absolute;
+  /* Centre on the cards, not on the extra row left by the hidden scrollbar. */
+  top: calc(50% - .5rem);
+  z-index: 10;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: var(--shadow-s, none);
+  cursor: pointer;
+}
+
+.janus-openui-carousel-button[hidden] {
+  display: none;
+}
+
+.janus-openui-carousel-button[data-carousel-prev] {
+  left: -.75rem;
+}
+
+.janus-openui-carousel-button[data-carousel-next] {
+  right: -.75rem;
+}
+
+.janus-openui-carousel-button:hover {
+  background: var(--background-modifier-hover);
+}
+
+.janus-openui-carousel-button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.janus-openui-carousel-button svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .janus-openui-carousel-slide {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   flex: 0 0 min(100%, 20rem);
   scroll-snap-align: start;
   min-width: 0;
+  min-height: 7rem;
 }
 
 .janus-openui-carousel[data-variant="card"] .janus-openui-carousel-slide {
@@ -318,28 +379,6 @@
   border-radius: var(--radius-m, 8px);
   background: var(--background-secondary);
   padding: .75rem;
-}
-
-.janus-openui-carousel-controls {
-  display: flex;
-  gap: .4rem;
-  justify-content: flex-end;
-}
-
-.janus-openui-carousel-controls button {
-  appearance: none;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s, 4px);
-  background: var(--background-secondary);
-  color: var(--text-normal);
-  font: inherit;
-  line-height: 1;
-  padding: .3rem .6rem;
-  cursor: pointer;
-}
-
-.janus-openui-carousel-controls button:hover {
-  background: var(--background-primary);
 }
 
 /* Modal */

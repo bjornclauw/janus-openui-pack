@@ -160,36 +160,64 @@
   object-fit: cover;
 }
 
-/* Card blocks: responsive grid, or a horizontal scroll track for carousels */
+/* Card blocks: explicit rows that match React, or a horizontal scroll track for carousels */
 
 .janus-openui-snippet-block,
 .janus-openui-overview-block,
 .janus-openui-context-block,
 .janus-openui-composite-block,
 .janus-openui-visual-block {
-  display: grid;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.janus-openui-card-grid {
+  display: flex;
+  flex-direction: column;
   gap: .6rem;
   width: 100%;
 }
 
-.janus-openui-snippet-block[data-layout="grid"] {
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+.janus-openui-card-row {
+  display: grid;
+  gap: .6rem;
+  width: 100%;
+  align-items: stretch;
 }
 
-.janus-openui-overview-block[data-layout="grid"] {
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+.janus-openui-card-row[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.janus-openui-context-block[data-layout="grid"] {
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+.janus-openui-card-row[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.janus-openui-composite-block[data-layout="grid"] {
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+.janus-openui-card-row[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.janus-openui-visual-block[data-layout="grid"] {
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+/* React switches to two columns below 48rem and lets the odd trailing card span both. */
+@container (max-width: 48rem) {
+  :is(.janus-openui-snippet-block, .janus-openui-overview-block, .janus-openui-context-block, .janus-openui-composite-block, .janus-openui-visual-block)[data-layout="grid"][data-responsive="true"] .janus-openui-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem;
+  }
+
+  :is(.janus-openui-snippet-block, .janus-openui-overview-block, .janus-openui-context-block, .janus-openui-composite-block, .janus-openui-visual-block)[data-layout="grid"][data-responsive="true"] .janus-openui-card-row {
+    display: contents;
+  }
+
+  :is(.janus-openui-snippet-block, .janus-openui-overview-block, .janus-openui-context-block, .janus-openui-composite-block, .janus-openui-visual-block)[data-layout="grid"][data-responsive="true"][data-odd="true"] .janus-openui-card-row:last-child > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 30rem) {
+  :is(.janus-openui-snippet-block, .janus-openui-overview-block, .janus-openui-context-block, .janus-openui-composite-block, .janus-openui-visual-block)[data-layout="grid"][data-responsive="true"] .janus-openui-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .janus-openui-snippet-block[data-layout="carousel"],
@@ -264,6 +292,8 @@
 .janus-openui-context-card {
   position: relative;
   overflow: hidden;
+  padding-block: .8rem;
+  gap: 1.25rem;
 }
 
 .janus-openui-context-card[data-bg-image="true"] {

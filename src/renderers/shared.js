@@ -115,7 +115,7 @@ const JanusOpenUI = (() => {
     const left = 42;
     const right = 12;
     const top = 16;
-    const bottom = 46;
+    const bottom = 34;
     const plotWidth = width - left - right;
     const plotHeight = height - top - bottom;
     return { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline: top + plotHeight };
