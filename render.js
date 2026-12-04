@@ -51,11 +51,12 @@ const JanusOpenUI = (() => {
     return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
   }
 
-  function legend(items, ctx, total) {
+  function legend(items, ctx, total, options = {}) {
     if (!items.length) return "";
     return `<div class="janus-openui-legend">${items.map((item, index) => {
+      const value = formatPercent(item.value, total);
       const percent = total > 0 && typeof item.value === "number"
-        ? ` <span class="janus-openui-legend-percent">${Math.round((item.value / total) * 100)}%</span>`
+        ? ` <span class="janus-openui-legend-percent">${options.space ? value.replace("%", " %") : value}</span>`
         : "";
       return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
     }).join("")}</div>`;
@@ -73,13 +74,46 @@ const JanusOpenUI = (() => {
     return step * magnitude;
   }
 
+  // d3-style tick step and values, so the axes match the React charts.
+  function tickStep(start, stop, count) {
+    const step = Math.abs(stop - start) / Math.max(1, count);
+    const power = Math.floor(Math.log10(step));
+    const error = step / Math.pow(10, power);
+    const factor = error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1;
+    return Math.pow(10, power) * factor;
+  }
+
+  function tickValues(start, stop, count = 5) {
+    const step = tickStep(start, stop, count);
+    const first = Math.ceil(start / step) * step;
+    const last = Math.floor(stop / step) * step;
+    const values = [];
+    for (let value = first; value <= last + step / 2; value += step) {
+      values.push(Number(value.toFixed(10)));
+    }
+    return values;
+  }
+
+  function axisTicks(maxValue, count = 5) {
+    const max = Math.max(1, Number(maxValue) || 1);
+    const values = tickValues(0, max, count);
+    if (!values.length || values[0] !== 0) values.unshift(0);
+    return { max: values[values.length - 1] || max, values };
+  }
+
+  function formatPercent(value, total) {
+    if (!total || !Number.isFinite(value)) return "0.0%";
+    return `${(Math.max(0, value) / total * 100).toFixed(1)}%`;
+  }
+
   function chartHeight(value, fallback = 180) {
     const height = typeof value === "number" && Number.isFinite(value) ? value : fallback;
     return Math.max(120, Math.min(420, Math.round(height)));
   }
 
   function frame(props, fallbackHeight) {
-    const width = 320;
+    // The mount pass sets __width to the container width; without it, render at 320.
+    const width = Math.max(280, Math.min(2000, Number(props.__width) || 320));
     const height = chartHeight(props.height, fallbackHeight);
     const left = 42;
     const right = 12;
@@ -90,16 +124,13 @@ const JanusOpenUI = (() => {
     return { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline: top + plotHeight };
   }
 
-  function yAxis(chart, max, ctx) {
-    const ticks = 4;
-    let markup = "";
-    for (let index = 0; index <= ticks; index += 1) {
-      const value = (max * index) / ticks;
-      const y = chart.baseline - (index / ticks) * chart.plotHeight;
-      markup += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
-      markup += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
-    }
-    return markup;
+  function yAxis(chart, values, ctx) {
+    const max = values[values.length - 1] || 1;
+    return values.map((value, index) => {
+      const y = chart.baseline - (value / max) * chart.plotHeight;
+      return `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`
+        + `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    }).join("");
   }
 
   function axisLabels(chart, props, ctx) {
@@ -111,6 +142,18 @@ const JanusOpenUI = (() => {
       ? `<text class="janus-openui-axis-label" x="12" y="${center}" text-anchor="middle" transform="rotate(-90 12 ${center})">${ctx.escape(props.yLabel)}</text>`
       : "";
     return x + y;
+  }
+
+  function yLabel(props, ctx) {
+    return props.yLabel
+      ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">${ctx.escape(props.yLabel)}</div>`
+      : "";
+  }
+
+  function xLabel(props, ctx) {
+    return props.xLabel
+      ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">${ctx.escape(props.xLabel)}</div>`
+      : "";
   }
 
   function xTicks(chart, labels, positions, ctx) {
@@ -156,6 +199,58 @@ const JanusOpenUI = (() => {
     return form ? form.getAttribute("data-form-name") || undefined : undefined;
   }
 
+  // Optional host bridge for vault-relative image paths.
+  // Charts are drawn at a fixed viewBox. Re-render at the measured container width so the
+  // SVG keeps its height instead of scaling with the pane.
+  function responsiveChart(render) {
+    return {
+      render,
+      mount(container, props, ctx) {
+        const chart = container.matches && container.matches(".janus-openui-chart")
+          ? container
+          : container.querySelector(".janus-openui-chart");
+        if (!chart) return undefined;
+
+        let current = chart;
+        let lastWidth = 0;
+        let observer = null;
+
+        const draw = () => {
+          const width = Math.round(current.getBoundingClientRect().width);
+          if (!width || Math.abs(width - lastWidth) < 2) return;
+          lastWidth = width;
+
+          const holder = document.createElement("div");
+          holder.innerHTML = render({ ...props, __width: width }, ctx);
+          const next = holder.firstElementChild;
+          if (!next) return;
+
+          const previous = current;
+          previous.replaceWith(next);
+          current = next;
+
+          // Observe the chart itself: the mount container can be display:contents.
+          if (observer) {
+            observer.unobserve(previous);
+            observer.observe(next);
+          }
+        };
+
+        draw();
+        if (typeof ResizeObserver !== "function") return undefined;
+        observer = new ResizeObserver(draw);
+        observer.observe(current);
+        return () => observer.disconnect();
+      }
+    };
+  }
+
+  function resolveAsset(ctx, src) {
+    if (!src) return src;
+    const resolver = ctx && ctx.openui && ctx.openui.resolveAsset;
+    return typeof resolver === "function" ? resolver(src) : src;
+  }
+
   let nextId = 1;
   function uid(prefix = "janus-openui") {
     return `${prefix}-${nextId++}`;
@@ -172,16 +267,22 @@ const JanusOpenUI = (() => {
     legend,
     empty,
     niceMax,
+    axisTicks,
+    formatPercent,
     chartHeight,
     frame,
     yAxis,
     axisLabels,
+    xLabel,
+    yLabel,
     xTicks,
     polar,
     arcPath,
     iconGlyph,
     runtimeMissing,
     formName,
+    resolveAsset,
+    responsiveChart,
     uid
   };
 })();
@@ -351,10 +452,7 @@ const JanusOpenUI = (() => {
         `<div class="janus-openui-carousel-slide">${ctx.renderChildren(slide)}</div>`
       ).join("");
       return `<div class="janus-openui-carousel" data-variant="${ctx.escape(variant)}">` +
-        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div>` +
-        `<div class="janus-openui-carousel-controls">` +
-        `<button type="button" data-carousel-prev="true" aria-label="Previous slide">‹</button>` +
-        `<button type="button" data-carousel-next="true" aria-label="Next slide">›</button></div></div>`;
+        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div></div>`;
     },
     mount(container, props, ctx) {
       const track = container.querySelector(".janus-openui-carousel-track");
@@ -385,21 +483,35 @@ const JanusOpenUI = (() => {
     render(props, ctx) {
       const size = props.size === "sm" || props.size === "lg" ? props.size : "md";
       const title = props.title ?? "";
-      return `<dialog class="janus-openui-modal" data-size="${ctx.escape(size)}" aria-label="${ctx.escape(title)}"${props.open === true ? " open" : ""}>` +
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("open", props.open)
+        : null;
+      const isOpen = field
+        ? field.value === true || field.value === "true"
+        : props.open === true;
+      return `<dialog class="janus-openui-modal" data-size="${ctx.escape(size)}" aria-label="${ctx.escape(title)}"${isOpen ? " open" : ""}${J.runtimeMissing(ctx)}>` +
         `<div class="janus-openui-modal-header"><h3 class="janus-openui-modal-title">${ctx.escape(title)}</h3>` +
-        `<button type="button" data-modal-close="true" aria-label="Close">×</button></div>` +
+        `<button type="button" data-modal-close="true" aria-label="Close"><span aria-hidden="true">×</span></button></div>` +
         `<div class="janus-openui-modal-body">${ctx.renderChildren(props.children)}</div></dialog>`;
     },
     mount(container, props, ctx) {
       const dialog = container.tagName === "DIALOG" ? container : container.querySelector("dialog");
       if (!dialog) return () => {};
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("open", props.open)
+        : null;
+      const isOpen = field
+        ? field.value === true || field.value === "true"
+        : props.open === true;
       let isModal = false;
       try {
         isModal = typeof dialog.matches === "function" && dialog.matches(":modal");
       } catch (error) {
         // Older DOM implementations do not know :modal; treat it as inline.
       }
-      if (props.open === true && typeof dialog.showModal === "function" && !isModal) {
+      if (isOpen && typeof dialog.showModal === "function" && !isModal) {
         const wasOpen = dialog.hasAttribute("open");
         // The static markup carries `open` so previews stay visible. Remove it
         // before showModal(), otherwise the dialog is already open and cannot
@@ -412,12 +524,19 @@ const JanusOpenUI = (() => {
         }
       }
       const closeButton = dialog.querySelector("[data-modal-close]");
-      function onClose() {
+      const close = () => {
+        if (field) field.setValue(false);
         if (dialog.open) dialog.close();
-      }
-      if (closeButton) closeButton.addEventListener("click", onClose);
+        else dialog.removeAttribute("open");
+      };
+      const onDialogClose = () => {
+        if (field && field.value !== false) field.setValue(false);
+      };
+      if (closeButton) closeButton.addEventListener("click", close);
+      dialog.addEventListener("close", onDialogClose);
       return () => {
-        if (closeButton) closeButton.removeEventListener("click", onClose);
+        if (closeButton) closeButton.removeEventListener("click", close);
+        dialog.removeEventListener("close", onDialogClose);
         if (dialog.open) dialog.close();
       };
     }
@@ -448,8 +567,8 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("MarkDownRenderer", (props, ctx) => {
     const variant = props.variant || "clear";
-    const bridge = ctx.janus && ctx.janus.markdown && typeof ctx.janus.markdown.render === "function"
-      ? ctx.janus.markdown.render
+    const bridge = ctx.openui && ctx.openui.markdown && typeof ctx.openui.markdown.render === "function"
+      ? ctx.openui.markdown.render
       : null;
     let body;
     if (bridge) {
@@ -466,12 +585,31 @@ const JanusOpenUI = (() => {
     return `<div class="janus-openui-markdown" data-variant="${ctx.escape(variant)}">${body}</div>`;
   });
 
-  janus.openui.register("Callout", (props, ctx) => {
-    if (props.visible === false) return "";
-    const variant = props.variant || "info";
-    const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
-    const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
-    return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}">${title}${description}</div>`;
+  janus.openui.register("Callout", {
+    render(props, ctx) {
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("visible", props.visible)
+        : null;
+      const isVisible = field
+        ? field.value !== false && field.value !== "false"
+        : props.visible !== false;
+      if (!isVisible) return "";
+      const variant = props.variant || "info";
+      const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
+      const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+      return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}"${J.runtimeMissing(ctx)}>${title}${description}</div>`;
+    },
+    mount(container, props, ctx) {
+      const openui = ctx && ctx.openui;
+      if (!openui || typeof openui.getStateField !== "function") return undefined;
+      const field = openui.getStateField("visible", props.visible);
+      if (!field.isReactive) return undefined;
+      const isVisible = field.value !== false && field.value !== "false";
+      if (!isVisible) return undefined;
+      const timer = setTimeout(() => field.setValue(false), 3000);
+      return () => clearTimeout(timer);
+    }
   });
 
   janus.openui.register("Image", (props, ctx) => {
@@ -479,7 +617,8 @@ const JanusOpenUI = (() => {
       const label = props.alt ? ctx.escape(props.alt) : "Image";
       return `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div>`;
     }
-    return `<img class="janus-openui-image" src="${ctx.escape(props.src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
+    const src = J.resolveAsset(ctx, props.src);
+    return `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
   });
 
   janus.openui.register("ImageBlock", (props, ctx) => {
@@ -487,8 +626,8 @@ const JanusOpenUI = (() => {
       const label = props.alt ? ctx.escape(props.alt) : "Image";
       return `<figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure>`;
     }
-    const caption = props.alt ? `<figcaption>${ctx.escape(props.alt)}</figcaption>` : "";
-    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(props.src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">${caption}</figure>`;
+    const src = J.resolveAsset(ctx, props.src);
+    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure>`;
   });
 
   janus.openui.register("ImageGallery", (props, ctx) => {
@@ -497,19 +636,42 @@ const JanusOpenUI = (() => {
       .filter(item => item && typeof item === "object")
       .map(item => {
         const alt = item.alt ?? "";
-        const details = item.details ? `<figcaption>${ctx.escape(item.details)}</figcaption>` : "";
+        const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
+        const src = J.resolveAsset(ctx, item.src);
         const visual = item.src
-          ? `<img class="janus-openui-image" src="${ctx.escape(item.src)}" alt="${ctx.escape(alt)}" loading="lazy">`
+          ? `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
           : `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(alt || "Image")}">${ctx.escape(alt || "Image")}</div>`;
-        return `<figure class="janus-openui-gallery-item">${visual}${details}</figure>`;
+        return `<figure class="janus-openui-gallery-item"${details}>${visual}</figure>`;
       })
       .join("");
     return `<div class="janus-openui-gallery">${items}</div>`;
   });
 
-  janus.openui.register("CodeBlock", (props, ctx) => {
-    const label = props.language ? `<span class="janus-openui-code-label">${ctx.escape(props.language)}</span>` : "";
-    return `<div class="janus-openui-codeblock">${label}<pre><code>${ctx.escape(props.codeString ?? "")}</code></pre></div>`;
+  janus.openui.register("CodeBlock", {
+    render(props, ctx) {
+      const code = String(props.codeString ?? "");
+      const highlight = ctx.openui && typeof ctx.openui.highlight === "function"
+        ? ctx.openui.highlight(code, String(props.language ?? ""))
+        : null;
+      const body = highlight != null && highlight !== "" ? highlight : ctx.escape(code);
+      return `<div class="janus-openui-codeblock"><button type="button" class="janus-openui-copy" data-copy="true" aria-label="Copy code"><span aria-hidden="true">Copy</span></button><pre><code data-language="${ctx.escape(props.language ?? "")}">${body}</code></pre></div>`;
+    },
+    mount(container, props) {
+      const button = container.querySelector("[data-copy]");
+      if (!button) return undefined;
+      const code = String(props.codeString ?? "");
+      const onClick = async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          button.dataset.copied = "true";
+          setTimeout(() => { delete button.dataset.copied; }, 1000);
+        } catch (error) {
+          console.warn("Copy failed", error);
+        }
+      };
+      button.addEventListener("click", onClick);
+      return () => button.removeEventListener("click", onClick);
+    }
   });
 })();
 
@@ -527,8 +689,12 @@ const JanusOpenUI = (() => {
   janus.openui.register("Icon", (props, ctx) => {
     const name = String(props.name ?? "");
     const glyph = J.iconGlyph(name);
+    const host = ctx.openui && typeof ctx.openui.icon === "function"
+      ? ctx.openui.icon(name, props.category ? String(props.category) : undefined)
+      : null;
+    const content = host != null && host !== "" ? host : glyph;
     const category = props.category ? ` data-category="${ctx.escape(props.category)}"` : "";
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${glyph}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${content}</span>`;
   });
 
   janus.openui.register("Table", (props, ctx) => {
@@ -603,7 +769,7 @@ const JanusOpenUI = (() => {
     const title = item.title != null ? String(item.title) : "";
     const subtitle = item.subtitle != null && item.subtitle !== "" ? `<span class="janus-openui-list-subtitle">${ctx.escape(item.subtitle)}</span>` : "";
     let action = "";
-    if (item.actionLabel != null && item.actionLabel !== "") {
+    if (item.action && item.actionLabel != null && item.actionLabel !== "") {
       action = `<span class="janus-openui-list-action">${ctx.escape(item.actionLabel)}</span>`;
     } else if (item.action) {
       action = `<span class="janus-openui-list-action" aria-hidden="true">›</span>`;
@@ -611,22 +777,49 @@ const JanusOpenUI = (() => {
     return `${listIndicator(item, index, variant, ctx)}<div class="janus-openui-list-body"><span class="janus-openui-list-title">${ctx.escape(title)}</span>${subtitle}</div>${action}`;
   }
 
-  janus.openui.register("ListBlock", (props, ctx) => {
-    const variant = props.variant === "image" ? "image" : "number";
-    const size = props.size === "small" ? "small" : "default";
-    const items = J.records(props.items);
-    if (!items.length) return `<div class="janus-openui-empty">No data.</div>`;
-    const listTag = variant === "number" ? "ol" : "ul";
-    const lis = items.map((item, index) =>
-      `<li class="janus-openui-list-item">${listItemInner(item, index, variant, ctx)}</li>`
-    ).join("");
-    return `<${listTag} class="janus-openui-list" data-variant="${variant}" data-size="${ctx.escape(size)}">${lis}</${listTag}>`;
+  function attachListAction(container, items, ctx) {
+    const openui = ctx && ctx.openui;
+    if (!openui) return undefined;
+    const onClick = event => {
+      const target = event.target;
+      const li = target && target.closest ? target.closest("li[data-has-action]") : null;
+      if (!li || !container.contains(li)) return;
+      const index = Number(li.getAttribute("data-index"));
+      const item = items[index];
+      if (!item || !item.action) return;
+      openui.run(item.action, { userMessage: String(item.title ?? "List item") });
+    };
+    container.addEventListener("click", onClick);
+    return () => container.removeEventListener("click", onClick);
+  }
+
+  janus.openui.register("ListBlock", {
+    render(props, ctx) {
+      const variant = props.variant === "image" ? "image" : "number";
+      const size = props.size === "small" ? "small" : "default";
+      const items = J.records(props.items);
+      if (!items.length) return `<div class="janus-openui-empty">No data.</div>`;
+      const listTag = variant === "number" ? "ol" : "ul";
+      const hasAction = items.some(item => Boolean(item.action));
+      const lis = items.map((item, index) =>
+        `<li class="janus-openui-list-item" data-index="${index}"${item.action ? ' data-has-action="true"' : ""}>${listItemInner(item, index, variant, ctx)}</li>`
+      ).join("");
+      return `<${listTag} class="janus-openui-list" data-variant="${variant}" data-size="${ctx.escape(size)}"${hasAction ? J.runtimeMissing(ctx) : ""}>${lis}</${listTag}>`;
+    },
+    mount(container, props, ctx) {
+      return attachListAction(container, J.records(props.items), ctx);
+    }
   });
 
-  janus.openui.register("ListItem", (props, ctx) => {
-    const item = props && typeof props === "object" ? props : {};
-    const variant = item.image && typeof item.image === "object" ? "image" : "number";
-    return `<ul class="janus-openui-list" data-variant="${variant}" data-size="default"><li class="janus-openui-list-item">${listItemInner(item, 0, variant, ctx)}</li></ul>`;
+  janus.openui.register("ListItem", {
+    render(props, ctx) {
+      const item = props && typeof props === "object" ? props : {};
+      const variant = item.image && typeof item.image === "object" ? "image" : "number";
+      return `<ul class="janus-openui-list" data-variant="${variant}" data-size="default"${item.action ? J.runtimeMissing(ctx) : ""}><li class="janus-openui-list-item" data-index="0"${item.action ? ' data-has-action="true"' : ""}>${listItemInner(item, 0, variant, ctx)}</li></ul>`;
+    },
+    mount(container, props, ctx) {
+      return attachListAction(container, [props], ctx);
+    }
   });
 
   function editableCell(column, value, rowId, ctx) {
@@ -655,8 +848,14 @@ const JanusOpenUI = (() => {
         ? props.columns.filter(column => column && typeof column === "object")
         : [];
       if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
-      const rows = Array.isArray(props.data)
-        ? props.data.filter(row => row && typeof row === "object")
+      const openui = ctx && ctx.openui;
+      const tableName = String(props.name ?? "");
+      const stored = openui && typeof openui.getFieldValue === "function"
+        ? openui.getFieldValue(tableName, tableName)
+        : undefined;
+      const source = Array.isArray(stored) ? stored : props.data;
+      const rows = Array.isArray(source)
+        ? source.filter(row => row && typeof row === "object")
         : [];
       const head = columns.map(column =>
         `<th scope="col">${ctx.escape(column.header ?? column.key ?? "")}</th>`
@@ -669,7 +868,7 @@ const JanusOpenUI = (() => {
         ).join("");
         return `<tr>${cells}</tr>`;
       }).join("");
-      const name = props.name ? ` data-name="${ctx.escape(props.name)}"` : "";
+      const name = tableName ? ` data-name="${ctx.escape(tableName)}"` : "";
       return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}${J.runtimeMissing(ctx)}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     },
     mount(container, props, ctx) {
@@ -679,14 +878,17 @@ const JanusOpenUI = (() => {
       const columns = Array.isArray(props.columns)
         ? props.columns.filter(column => column && typeof column === "object")
         : [];
-      const rows = (Array.isArray(props.data) ? props.data : [])
+      const tableName = String(props.name ?? "");
+      const stored = typeof openui.getFieldValue === "function"
+        ? openui.getFieldValue(tableName, tableName)
+        : undefined;
+      const source = Array.isArray(stored) ? stored : props.data;
+      const rows = (Array.isArray(source) ? source : [])
         .filter(row => row && typeof row === "object")
         .map(row => ({
           id: String(row.id ?? ""),
           values: Array.isArray(row.values) ? [...row.values] : []
         }));
-      const tableName = String(props.name ?? "");
-      const formName = J.formName(container);
 
       function onChange(event) {
         const field = event.target && event.target.closest
@@ -699,7 +901,7 @@ const JanusOpenUI = (() => {
         if (!row || index < 0) return;
 
         row.values[index] = field.value;
-        openui.setFieldValue(formName, "EditableTable", tableName, rows, true);
+        openui.setFieldValue(tableName, "EditableTable", tableName, rows, true);
       }
 
       container.addEventListener("change", onChange);
@@ -815,6 +1017,24 @@ const JanusOpenUI = (() => {
     return typeof props.id === "string" && props.id !== "" ? ` data-id="${ctx.escape(props.id)}"` : "";
   }
 
+  function attachBlockAction(container, props, ctx) {
+    const openui = ctx && ctx.openui;
+    if (!openui || !props.action) return undefined;
+    const target = container.matches && container.matches("[data-clickable]")
+      ? container
+      : container.querySelector("[data-clickable]");
+    if (!target) return undefined;
+    const onClick = event => {
+      const origin = event.target;
+      if (origin && origin.closest && origin.closest("button, a, input, textarea, select")) return;
+      const item = origin && origin.closest ? origin.closest("[data-id]") : null;
+      const label = item ? item.getAttribute("data-id") : "Card";
+      openui.run(props.action, { userMessage: String(label || "Card") });
+    };
+    target.addEventListener("click", onClick);
+    return () => target.removeEventListener("click", onClick);
+  }
+
   janus.openui.register("SnippetCardItem", (props, ctx) => {
     const rhs = props.rhs != null
       ? `<div class="janus-openui-snippet-rhs">${ctx.renderChildren(props.rhs)}</div>`
@@ -822,10 +1042,15 @@ const JanusOpenUI = (() => {
     return `<article class="janus-openui-snippet-card"${idAttr(props, ctx)}><div class="janus-openui-snippet-lhs">${ctx.renderChildren(props.lhs)}</div>${rhs}</article>`;
   });
 
-  janus.openui.register("SnippetCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-snippet-block" data-layout="grid"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("SnippetCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-snippet-block" data-layout="grid"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("OverviewCardItem", (props, ctx) => {
@@ -835,11 +1060,16 @@ const JanusOpenUI = (() => {
     return `<article class="janus-openui-overview-card"${idAttr(props, ctx)}><div class="janus-openui-overview-top">${ctx.renderChildren(props.top)}</div>${bottom}</article>`;
   });
 
-  janus.openui.register("OverviewCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-overview-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("OverviewCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-overview-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("ContextCardItem", (props, ctx) => {
@@ -849,18 +1079,24 @@ const JanusOpenUI = (() => {
     const body = props.body != null && props.body !== ""
       ? `<p class="janus-openui-context-body">${ctx.escape(props.body)}</p>`
       : "";
-    const bg = typeof props.bgImageSrc === "string" && props.bgImageSrc !== ""
-      ? `<img class="janus-openui-context-bg" src="${ctx.escape(props.bgImageSrc)}" alt="${ctx.escape(props.bgImageAlt != null ? props.bgImageAlt : "")}" loading="lazy" aria-hidden="true">`
+    const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
+    const bg = bgSrc
+      ? ` data-bg-image="true" style="background-image:url('${ctx.escape(bgSrc)}')"${props.bgImageAlt ? ` aria-label="${ctx.escape(props.bgImageAlt)}"` : ""}`
       : "";
     const tint = props.bgColor === "gray" ? ` data-bg="gray"` : "";
-    return `<article class="janus-openui-context-card"${idAttr(props, ctx)}${tint}>${bg}<div class="janus-openui-context-title">${title}</div>${body}</article>`;
+    return `<article class="janus-openui-context-card"${idAttr(props, ctx)}${tint}${bg}><div class="janus-openui-context-title">${title}</div>${body}</article>`;
   });
 
-  janus.openui.register("ContextCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-context-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("ContextCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-context-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("CompositeCardItem", (props, ctx) => {
@@ -884,28 +1120,39 @@ const JanusOpenUI = (() => {
     return `<article class="janus-openui-composite-card"${idAttr(props, ctx)}>${header}${body}${footer}</article>`;
   });
 
-  janus.openui.register("CompositeCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-composite-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("CompositeCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-composite-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("VisualCardItem", (props, ctx) => {
-    const bg = typeof props.bgImageSrc === "string" && props.bgImageSrc !== ""
-      ? `<img class="janus-openui-visual-bg" src="${ctx.escape(props.bgImageSrc)}" alt="${ctx.escape(props.bgImageAlt != null ? props.bgImageAlt : "")}" loading="lazy">`
+    const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
+    const bg = bgSrc
+      ? ` data-bg-image="true" style="background-image:url('${ctx.escape(bgSrc)}')"${props.bgImageAlt ? ` aria-label="${ctx.escape(props.bgImageAlt)}"` : ""}`
       : "";
     const tag = props.tag != null
       ? `<div class="janus-openui-visual-tag">${ctx.renderChildren(props.tag)}</div>`
       : "";
-    return `<article class="janus-openui-visual-card"${idAttr(props, ctx)}>${bg}<div class="janus-openui-visual-top">${tag}</div><div class="janus-openui-visual-panel">${ctx.renderChildren(props.body)}</div></article>`;
+    return `<article class="janus-openui-visual-card"${idAttr(props, ctx)}${bg}><div class="janus-openui-visual-top">${tag}</div><div class="janus-openui-visual-panel">${ctx.renderChildren(props.body)}</div></article>`;
   });
 
-  janus.openui.register("VisualCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-visual-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("VisualCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-visual-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 })();
 
@@ -915,7 +1162,7 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("Series", () => "");
 
-  janus.openui.register("BarChart", (props, ctx) => {
+  janus.openui.register("BarChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
@@ -925,7 +1172,8 @@ const JanusOpenUI = (() => {
     const maxValue = stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1);
-    const max = J.niceMax(maxValue);
+    const axis = J.axisTicks(maxValue);
+    const max = axis.max;
     const groupWidth = chart.plotWidth / labels.length;
     const barWidth = Math.max(3, Math.min(26, (groupWidth * 0.62) / (stacked ? 1 : series.length)));
     const centers = [];
@@ -959,16 +1207,17 @@ const JanusOpenUI = (() => {
       }
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, max, ctx)}${bars}${J.xTicks(chart, labels, centers, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx)}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("LineChart", (props, ctx) => {
+  janus.openui.register("LineChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const chart = J.frame(props, 180);
-    const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
     const stepped = props.variant === "step";
@@ -999,8 +1248,8 @@ const JanusOpenUI = (() => {
       if (path) paths += `<path class="janus-openui-line janus-openui-series-${seriesIndex % J.SERIES_COUNT}" d="${path.trim()}"/>`;
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, max, ctx)}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx)}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
   janus.openui.register("PieChart", (props, ctx) => {
     const labels = J.strings(props.labels);
@@ -1056,13 +1305,14 @@ const JanusOpenUI = (() => {
       }));
   }
 
-  janus.openui.register("AreaChart", (props, ctx) => {
+  janus.openui.register("AreaChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const chart = J.frame(props, 180);
-    const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
     const stepped = props.variant === "step";
@@ -1100,10 +1350,10 @@ const JanusOpenUI = (() => {
       flush(segment);
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, max, ctx)}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx)}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("HorizontalBarChart", (props, ctx) => {
+  janus.openui.register("HorizontalBarChart", J.responsiveChart((props, ctx) => {
     let labels = J.strings(props.labels);
     let series = J.records(props.series);
     const raw = Array.isArray(props.series) ? props.series : [];
@@ -1120,10 +1370,11 @@ const JanusOpenUI = (() => {
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const stacked = props.variant === "stacked";
-    const max = J.niceMax(stacked
+    const axis = J.axisTicks(stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
-    const width = 320;
+    const max = axis.max;
+    const width = Math.max(280, Math.min(2000, Number(props.__width) || 320));
     const left = 104;
     const right = 38;
     const top = 12;
@@ -1140,17 +1391,17 @@ const JanusOpenUI = (() => {
       barHeight = Math.max(2, barHeight * (maxPlot / (labels.length * pitch())));
     }
     const plotHeight = labels.length * pitch();
-    const height = Math.max(120, Math.min(420, Math.round(top + plotHeight + bottom)));
+    const height = Math.max(256, Math.min(420, Math.round(top + plotHeight + bottom)));
     const baseline = top + plotHeight;
     const chart = { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline };
     const xOf = value => left + (Math.max(0, value) / max) * plotWidth;
 
     let grid = "";
-    for (let index = 0; index <= 4; index += 1) {
-      const x = left + (index / 4) * plotWidth;
+    axis.values.forEach((value, index) => {
+      const x = left + (value / max) * plotWidth;
       grid += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${x.toFixed(1)}" y1="${top}" x2="${x.toFixed(1)}" y2="${baseline}"/>`;
-      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber((max * index) / 4))}</text>`;
-    }
+      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
 
     let bars = "";
     labels.forEach((label, index) => {
@@ -1169,8 +1420,6 @@ const JanusOpenUI = (() => {
           }
           cursor += barWidth;
         });
-        const total = values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0);
-        bars += `<text class="janus-openui-bar-value" x="${(cursor + 4).toFixed(1)}" y="${(middle + 3).toFixed(1)}">${ctx.escape(ctx.formatNumber(total))}</text>`;
       } else {
         series.forEach((item, seriesIndex) => {
           const value = Math.max(0, values[seriesIndex][index] || 0);
@@ -1179,28 +1428,26 @@ const JanusOpenUI = (() => {
           if (barWidth > 0) {
             bars += `<rect class="janus-openui-series-${seriesIndex % J.SERIES_COUNT}" x="${left}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}"><title>${ctx.escape(`${item.category}: ${ctx.formatNumber(value)}`)}</title></rect>`;
           }
-          bars += `<text class="janus-openui-bar-value" x="${(left + barWidth + 4).toFixed(1)}" y="${(y + barHeight / 2 + 3).toFixed(1)}">${ctx.escape(ctx.formatNumber(value))}</text>`;
         });
       }
     });
 
-    const axis = props.xLabel
-      ? `<text class="janus-openui-axis-label" x="${chart.left + chart.plotWidth / 2}" y="${chart.height - 6}" text-anchor="middle">${ctx.escape(props.xLabel)}</text>`
-      : "";
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Horizontal bar chart")}">${grid}${bars}${axis}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    const xTitle = props.xLabel ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">X-Axis: ${ctx.escape(props.xLabel)}</div>` : "";
+    const yTitle = props.yLabel ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">Y-Axis: ${ctx.escape(props.yLabel)}</div>` : "";
+    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Horizontal bar chart")}">${grid}${bars}</svg>${xTitle}${yTitle}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("RadarChart", (props, ctx) => {
+  janus.openui.register("RadarChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (labels.length < 3 || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
-    const width = 320;
-    const height = 224;
-    const cx = 110;
-    const cy = 112;
-    const radius = 72;
+    const width = 300;
+    const height = 300;
+    const cx = 150;
+    const cy = 150;
+    const radius = 100;
     const angleOf = index => -Math.PI / 2 + (index / labels.length) * Math.PI * 2;
     const pointOf = (index, r) => {
       const angle = angleOf(index);
@@ -1234,8 +1481,8 @@ const JanusOpenUI = (() => {
         dots += `<circle class="${cls}" cx="${point[0].toFixed(1)}" cy="${point[1].toFixed(1)}" r="2.5"><title>${ctx.escape(`${series[seriesIndex].category}: ${value === null ? "-" : ctx.formatNumber(value)}`)}</title></circle>`;
       });
     });
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radar chart")}">${grid}${shapes}${dots}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart janus-openui-radar"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radar chart")}">${grid}${shapes}${dots}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
   janus.openui.register("RadialChart", (props, ctx) => {
     const pairs = slicePairs(props);
@@ -1259,8 +1506,7 @@ const JanusOpenUI = (() => {
         rings += `<circle class="janus-openui-radial-bar janus-openui-series-${index % J.SERIES_COUNT}" cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"><title>${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)}`)}</title></circle>`;
       }
     });
-    const center = `<text class="janus-openui-donut-total" x="${cx}" y="${cy + 1}" text-anchor="middle">${ctx.escape(ctx.formatNumber(total))}</text><text class="janus-openui-donut-label" x="${cx}" y="${cy + 14}" text-anchor="middle">Total</text>`;
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radial chart")}">${rings}${center}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
+    return `<div class="janus-openui-chart janus-openui-radial"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radial chart")}">${rings}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
   });
 
   janus.openui.register("SingleStackedBarChart", (props, ctx) => {
@@ -1274,20 +1520,18 @@ const JanusOpenUI = (() => {
     const y = 14;
     const barWidth = width - 8;
     const barHeight = 22;
-    let cursor = x;
-    let segments = `<rect class="janus-openui-stack-track" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}"/>`;
+    let segments = `<div class="janus-openui-single-stacked-track">`;
     pairs.forEach((pair, index) => {
-      const segWidth = (pair.value / total) * barWidth;
-      if (segWidth > 0) {
-        segments += `<rect class="janus-openui-series-${index % J.SERIES_COUNT}" x="${cursor.toFixed(1)}" y="${y}" width="${segWidth.toFixed(1)}" height="${barHeight}"><title>${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)} (${Math.round((pair.value / total) * 100)}%)`)}</title></rect>`;
+      const percent = (pair.value / total) * 100;
+      if (percent > 0) {
+        segments += `<span class="janus-openui-series-${index % J.SERIES_COUNT}" style="width:${percent.toFixed(2)}%" title="${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)} (${J.formatPercent(pair.value, total)})`)}"></span>`;
       }
-      cursor += segWidth;
     });
-    const caption = `<text class="janus-openui-axis-label" x="${x + barWidth / 2}" y="${y + barHeight + 18}" text-anchor="middle">${ctx.escape(`Total ${ctx.formatNumber(total)}`)}</text>`;
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Single stacked bar chart")}">${segments}${caption}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
+    segments += `</div>`;
+    return `<div class="janus-openui-chart janus-openui-single-stacked">${segments}${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total, { space: true })}</div>`;
   });
 
-  janus.openui.register("ScatterChart", (props, ctx) => {
+  janus.openui.register("ScatterChart", J.responsiveChart((props, ctx) => {
     const sets = J.records(props.datasets).map(item => ({
       name: String(item.name ?? ""),
       points: J.records(item.points)
@@ -1320,20 +1564,23 @@ const JanusOpenUI = (() => {
     xMax += padX;
     yMin -= padY;
     yMax += padY;
-    const chart = J.frame(props, 200);
+    const chart = J.frame(props, 300);
     const xOf = value => chart.left + ((value - xMin) / (xMax - xMin)) * chart.plotWidth;
     const yOf = value => chart.baseline - ((value - yMin) / (yMax - yMin)) * chart.plotHeight;
+    // React's scatter axes label the data coordinates, not a dense 5-step grid.
+    const xTicks = [...new Set(allX)].sort((a, b) => a - b);
+    const yTicks = [...new Set(allY)].sort((a, b) => a - b);
     let grid = "";
-    for (let index = 0; index <= 4; index += 1) {
-      const yValue = yMin + ((yMax - yMin) * index) / 4;
-      const y = yOf(yValue);
-      grid += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
-      grid += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(yValue))}</text>`;
-      const xValue = xMin + ((xMax - xMin) * index) / 4;
-      const gx = xOf(xValue);
-      grid += `<line class="janus-openui-grid" x1="${gx.toFixed(1)}" y1="${chart.top}" x2="${gx.toFixed(1)}" y2="${chart.baseline}"/>`;
-      grid += `<text class="janus-openui-x-tick" x="${gx.toFixed(1)}" y="${(chart.baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(xValue))}</text>`;
-    }
+    yTicks.forEach(value => {
+      const y = yOf(value);
+      grid += `<line class="janus-openui-grid janus-openui-grid-zero" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
+      grid += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
+    xTicks.forEach(value => {
+      const x = xOf(value);
+      grid += `<line class="janus-openui-grid" x1="${x.toFixed(1)}" y1="${chart.top}" x2="${x.toFixed(1)}" y2="${chart.baseline}"/>`;
+      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(chart.baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
     const zValues = withPoints.flatMap(set => set.points.map(point => point.z).filter(z => z !== null));
     const zMin = zValues.length ? Math.min(...zValues) : 0;
     const zMax = zValues.length ? Math.max(...zValues) : 0;
@@ -1345,8 +1592,10 @@ const JanusOpenUI = (() => {
         dots += `<circle class="${cls}" cx="${xOf(point.x).toFixed(1)}" cy="${yOf(point.y).toFixed(1)}" r="${r.toFixed(1)}"><title>${ctx.escape(`${set.name} (${ctx.formatNumber(point.x)}, ${ctx.formatNumber(point.y)})`)}</title></circle>`;
       });
     });
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Scatter chart")}">${grid}${dots}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(withPoints.map(set => ({ label: set.name })), ctx)}</div>`;
-  });
+    const xTitle = props.xLabel ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">X-Axis: ${ctx.escape(props.xLabel)}</div>` : "";
+    const yTitle = props.yLabel ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">Y-Axis: ${ctx.escape(props.yLabel)}</div>` : "";
+    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Scatter chart")}">${grid}${dots}</svg>${xTitle}${yTitle}${J.legend(withPoints.map(set => ({ label: set.name })), ctx)}</div>`;
+  }));
 })();
 
 // Form and input renderers. Append new components inside this IIFE.
@@ -1417,11 +1666,11 @@ const JanusOpenUI = (() => {
     if (rules.email === true) out.push({ type: "email" });
     if (rules.url === true) out.push({ type: "url" });
     if (rules.numeric === true) out.push({ type: "numeric" });
-    if (Number.isFinite(rules.min)) out.push({ type: "min", value: rules.min });
-    if (Number.isFinite(rules.max)) out.push({ type: "max", value: rules.max });
-    if (Number.isFinite(rules.minLength)) out.push({ type: "minLength", value: rules.minLength });
-    if (Number.isFinite(rules.maxLength)) out.push({ type: "maxLength", value: rules.maxLength });
-    if (typeof rules.pattern === "string" && rules.pattern !== "") out.push({ type: "pattern", value: rules.pattern });
+    if (Number.isFinite(rules.min)) out.push({ type: "min", arg: rules.min });
+    if (Number.isFinite(rules.max)) out.push({ type: "max", arg: rules.max });
+    if (Number.isFinite(rules.minLength)) out.push({ type: "minLength", arg: rules.minLength });
+    if (Number.isFinite(rules.maxLength)) out.push({ type: "maxLength", arg: rules.maxLength });
+    if (typeof rules.pattern === "string" && rules.pattern !== "") out.push({ type: "pattern", arg: rules.pattern });
     return out;
   }
 
@@ -1434,10 +1683,69 @@ const JanusOpenUI = (() => {
     openui.setDefaultValue({ formName, componentType, name, existingValue, defaultValue });
   }
 
-  function validateField(openui, name, value, rules) {
+  function validateField(validation, name, value, rules) {
     const parsed = contractRules(rules);
-    if (!parsed.length || !openui.formValidation || typeof openui.formValidation.validateField !== "function") return;
-    openui.formValidation.validateField(name, value, parsed);
+    if (!parsed.length || !validation || typeof validation.validateField !== "function") return;
+    validation.validateField(name, value, parsed);
+  }
+
+  function fieldValue(openui, formName, name, fallback) {
+    if (!openui || typeof openui.getFieldValue !== "function") return fallback;
+    const value = openui.getFieldValue(formName, name);
+    return value === undefined ? fallback : value;
+  }
+
+  function registerRules(openui, formName, name, rules, fallback) {
+    if (!openui || !name || !openui.formValidation || typeof openui.formValidation.registerField !== "function") return;
+    const parsed = contractRules(rules);
+    if (!parsed.length) return;
+    openui.formValidation.registerField(name, parsed, () =>
+      fieldValue(openui, formName, name, fallback)
+    );
+  }
+
+  function streamingAttr(openui) {
+    return openui && openui.isStreaming === true ? " disabled" : "";
+  }
+
+  function wireControl(container, selector, componentType, props, ctx, read) {
+    const openui = ctx && ctx.openui;
+    if (!openui) return undefined;
+    const root = container.matches && container.matches(selector)
+      ? container
+      : (container.querySelector ? container.querySelector(selector) : null);
+    if (!root) return undefined;
+    const name = String(props.name ?? "");
+    const formName = J.formName(root);
+    const rules = contractRules(props.rules);
+    const validation = openui.formValidation;
+
+    const set = () => {
+      openui.setFieldValue(formName, componentType, name, read(root), true);
+      if (rules.length && validation && typeof validation.clearFieldError === "function") {
+        validation.clearFieldError(name);
+      }
+    };
+    const validate = () => {
+      if (!rules.length || !validation || typeof validation.validateField !== "function") return;
+      validation.validateField(name, read(root), rules);
+    };
+    const clear = () => {
+      if (validation && typeof validation.clearFieldError === "function") {
+        validation.clearFieldError(name);
+      }
+    };
+
+    root.addEventListener("input", set);
+    root.addEventListener("change", set);
+    root.addEventListener("blur", validate);
+    root.addEventListener("focus", clear);
+    return () => {
+      root.removeEventListener("input", set);
+      root.removeEventListener("change", set);
+      root.removeEventListener("blur", validate);
+      root.removeEventListener("focus", clear);
+    };
   }
 
   // Query the mount container for component roots. Handles the container being
@@ -1490,16 +1798,18 @@ const JanusOpenUI = (() => {
 
   function wireSelection(container, selector, itemSelector, component, props, ctx) {
     const openui = ctx && ctx.openui;
+    const validation = openui ? openui.formValidation : null;
     return eachRoot(container, selector, root => {
       const type = root.getAttribute("data-type") === "single" ? "single" : "multiple";
       const name = root.getAttribute("data-name") || "";
 
       if (openui) {
         const formName = J.formName(root);
+        const selected = selectionOf(type, props.defaultValue);
         if (props && props.defaultValue !== undefined) {
-          const selected = selectionOf(type, props.defaultValue);
           hydrateDefault(openui, formName, component, name, type === "single" ? (selected[0] ?? undefined) : selected);
         }
+        registerRules(openui, formName, name, props && props.rules, type === "single" ? (selected[0] ?? undefined) : selected);
       }
 
       const onClick = event => {
@@ -1519,7 +1829,7 @@ const JanusOpenUI = (() => {
         if (openui) {
           const stored = type === "single" ? (value ?? undefined) : values;
           openui.setFieldValue(J.formName(root), component, name, stored, true);
-          validateField(openui, name, stored, props && props.rules);
+          validateField(validation, name, stored, props && props.rules);
         }
       };
       root.addEventListener("click", onClick);
@@ -1527,103 +1837,140 @@ const JanusOpenUI = (() => {
     });
   }
 
-  // Collect named control values for the submit event. Single checkboxes and
-  // switches become booleans, repeated names (checkbox groups, hidden pill
-  // inputs) become arrays, unset radios become null.
-  function collectValues(form) {
-    const values = {};
-    const elements = form.elements ? Array.from(form.elements) : [];
-    const counts = {};
-    elements.forEach(el => {
-      if (el && el.name && !el.disabled && (el.type === "checkbox" || el.type === "hidden")) {
-        counts[el.name] = (counts[el.name] || 0) + 1;
-      }
-    });
-    const pushValue = (name, value) => {
-      if (Array.isArray(values[name])) values[name].push(value);
-      else if (values[name] !== undefined) values[name] = [values[name], value];
-      else values[name] = value;
-    };
-    elements.forEach(el => {
-      if (!el || !el.name || el.disabled) return;
-      if (el.type === "submit" || el.type === "button" || el.tagName === "BUTTON") return;
-      if (el.type === "checkbox") {
-        if ((counts[el.name] || 0) > 1) {
-          if (values[el.name] === undefined) values[el.name] = [];
-          if (el.checked) pushValue(el.name, el.value && el.value !== "on" ? el.value : true);
-        } else {
-          values[el.name] = el.checked;
-        }
-        return;
-      }
-      if (el.type === "radio") {
-        if (el.checked) values[el.name] = el.value;
-        else if (values[el.name] === undefined) values[el.name] = null;
-        return;
-      }
-      if (el.tagName === "SELECT" && el.multiple) {
-        values[el.name] = Array.from(el.selectedOptions).map(option => option.value);
-        return;
-      }
-      pushValue(el.name, el.value);
-    });
-    return values;
-  }
-
   janus.openui.register("Label", (props, ctx) => {
     return `<label class="janus-openui-label">${ctx.escape(props.text ?? "")}</label>`;
   });
 
-  janus.openui.register("Input", (props, ctx) => {
-    const id = controlId(props);
-    const type = inputType(props);
-    let attrs = `type="${ctx.escape(type)}" id="${ctx.escape(id)}" name="${ctx.escape(props.name ?? "")}" class="janus-openui-input" data-component="Input"`;
-    if (props.placeholder != null && props.placeholder !== "") attrs += ` placeholder="${ctx.escape(props.placeholder)}"`;
-    if (props.value != null && props.value !== "") attrs += ` value="${ctx.escape(props.value)}"`;
-    return `<input ${attrs}${ruleAttrs(props.rules, ctx)}${J.runtimeMissing(ctx)}>`;
+  janus.openui.register("Input", {
+    render(props, ctx) {
+      const id = controlId(props);
+      const type = inputType(props);
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const name = String(props.name ?? "");
+      const current = fieldValue(openui, formName, name, props.value ?? "");
+      if (name) registerRules(openui, formName, name, props.rules, props.value ?? "");
+      let attrs = `type="${ctx.escape(type)}" id="${ctx.escape(id)}" name="${ctx.escape(name)}" class="janus-openui-input" data-component="Input"`;
+      if (props.placeholder != null && props.placeholder !== "") attrs += ` placeholder="${ctx.escape(props.placeholder)}"`;
+      if (current !== "" || props.value != null) attrs += ` value="${ctx.escape(current)}"`;
+      return `<input ${attrs}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}${J.runtimeMissing(ctx)}>`;
+    },
+    mount(container, props, ctx) {
+      return wireControl(container, "input.janus-openui-input", "Input", props, ctx, root => root.value);
+    }
   });
 
-  janus.openui.register("TextArea", (props, ctx) => {
-    const id = controlId(props);
-    const rows = Number.isFinite(props.rows) ? Math.max(1, Math.round(props.rows)) : 3;
-    let attrs = `id="${ctx.escape(id)}" name="${ctx.escape(props.name ?? "")}" class="janus-openui-textarea" data-component="TextArea" rows="${rows}"`;
-    if (props.placeholder != null && props.placeholder !== "") attrs += ` placeholder="${ctx.escape(props.placeholder)}"`;
-    return `<textarea ${attrs}${ruleAttrs(props.rules, ctx)}${J.runtimeMissing(ctx)}>${ctx.escape(props.value ?? "")}</textarea>`;
+  janus.openui.register("TextArea", {
+    render(props, ctx) {
+      const id = controlId(props);
+      const rows = Number.isFinite(props.rows) ? Math.max(1, Math.round(props.rows)) : 3;
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const name = String(props.name ?? "");
+      const current = fieldValue(openui, formName, name, props.value ?? "");
+      if (name) registerRules(openui, formName, name, props.rules, props.value ?? "");
+      let attrs = `id="${ctx.escape(id)}" name="${ctx.escape(name)}" class="janus-openui-textarea" data-component="TextArea" rows="${rows}"`;
+      if (props.placeholder != null && props.placeholder !== "") attrs += ` placeholder="${ctx.escape(props.placeholder)}"`;
+      return `<textarea ${attrs}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}${J.runtimeMissing(ctx)}>${ctx.escape(current)}</textarea>`;
+    },
+    mount(container, props, ctx) {
+      return wireControl(container, "textarea.janus-openui-textarea", "TextArea", props, ctx, root => root.value);
+    }
   });
 
-  janus.openui.register("Select", (props, ctx) => {
-    const id = controlId(props);
-    const items = recordsOf(props, "items").filter(item => item.value != null && item.value !== "");
-    const current = props.value != null ? String(props.value) : "";
-    const size = props.size || "medium";
-    const placeholder = props.placeholder != null && props.placeholder !== ""
-      ? `<option value="" disabled${current ? "" : " selected"}>${ctx.escape(props.placeholder)}</option>`
-      : "";
-    const options = items.map(item => {
-      const value = String(item.value);
-      const selected = current !== "" && current === value ? " selected" : "";
-      return `<option value="${ctx.escape(value)}"${selected}>${ctx.escape(item.label ?? value)}</option>`;
-    }).join("");
-    return `<select id="${ctx.escape(id)}" name="${ctx.escape(props.name ?? "")}" class="janus-openui-select" data-component="Select" data-size="${ctx.escape(size)}"${ruleAttrs(props.rules, ctx)}${J.runtimeMissing(ctx)}>${placeholder}${options}</select>`;
+  janus.openui.register("Select", {
+    render(props, ctx) {
+      const id = controlId(props);
+      const items = recordsOf(props, "items").filter(item => item.value != null && item.value !== "");
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const name = String(props.name ?? "");
+      const current = String(fieldValue(openui, formName, name, props.value) ?? "");
+      if (name) registerRules(openui, formName, name, props.rules, props.value);
+      const size = props.size || "medium";
+      const placeholder = props.placeholder != null && props.placeholder !== ""
+        ? `<option value="" disabled${current ? "" : " selected"}>${ctx.escape(props.placeholder)}</option>`
+        : "";
+      const options = items.map(item => {
+        const value = String(item.value);
+        const selected = current !== "" && current === value ? " selected" : "";
+        return `<option value="${ctx.escape(value)}"${selected}>${ctx.escape(item.label ?? value)}</option>`;
+      }).join("");
+      return `<select id="${ctx.escape(id)}" name="${ctx.escape(name)}" class="janus-openui-select" data-component="Select" data-size="${ctx.escape(size)}"${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}${J.runtimeMissing(ctx)}>${placeholder}${options}</select>`;
+    },
+    mount(container, props, ctx) {
+      return wireControl(container, "select.janus-openui-select", "Select", props, ctx, root => root.value);
+    }
   });
 
   janus.openui.register("SelectItem", () => "");
 
-  janus.openui.register("DatePicker", (props, ctx) => {
-    const id = controlId(props);
-    const mode = props.mode === "range" ? "range" : "single";
-    const name = String(props.name ?? "");
-    if (mode === "range") {
-      const range = Array.isArray(props.value) ? props.value : [];
-      const from = typeof range[0] === "string" ? range[0] : "";
-      const to = typeof range[1] === "string" ? range[1] : "";
-      return `<div class="janus-openui-date-range" data-name="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>`
-        + `<label class="janus-openui-date-part"><span>From</span><input type="date" id="${ctx.escape(id)}-from" name="${ctx.escape(name)}-from" class="janus-openui-input" data-component="DatePicker"${from ? ` value="${ctx.escape(from)}"` : ""}${ruleAttrs(props.rules, ctx)}></label>`
-        + `<label class="janus-openui-date-part"><span>To</span><input type="date" id="${ctx.escape(id)}-to" name="${ctx.escape(name)}-to" class="janus-openui-input" data-component="DatePicker"${to ? ` value="${ctx.escape(to)}"` : ""}${ruleAttrs(props.rules, ctx)}></label>`
-        + `</div>`;
+  janus.openui.register("DatePicker", {
+    render(props, ctx) {
+      const id = controlId(props);
+      const mode = props.mode === "range" ? "range" : "single";
+      const name = String(props.name ?? "");
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      if (name) registerRules(openui, formName, name, props.rules, props.value);
+      if (mode === "range") {
+        const stored = fieldValue(openui, formName, name, Array.isArray(props.value) ? props.value : []);
+        const range = Array.isArray(stored) ? stored : [];
+        const from = typeof range[0] === "string" ? range[0] : "";
+        const to = typeof range[1] === "string" ? range[1] : "";
+        return `<div class="janus-openui-date-range" data-name="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>`
+          + `<label class="janus-openui-date-part"><span>From</span><input type="date" id="${ctx.escape(id)}-from" name="${ctx.escape(name)}-from" class="janus-openui-input" data-component="DatePicker"${from ? ` value="${ctx.escape(from)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}></label>`
+          + `<label class="janus-openui-date-part"><span>To</span><input type="date" id="${ctx.escape(id)}-to" name="${ctx.escape(name)}-to" class="janus-openui-input" data-component="DatePicker"${to ? ` value="${ctx.escape(to)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}></label>`
+          + `</div>`;
+      }
+      const value = String(fieldValue(openui, formName, name, typeof props.value === "string" ? props.value : "") ?? "");
+      return `<input type="date" id="${ctx.escape(id)}" name="${ctx.escape(name)}" class="janus-openui-input janus-openui-date" data-component="DatePicker"${value ? ` value="${ctx.escape(value)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}${J.runtimeMissing(ctx)}>`;
+    },
+    mount(container, props, ctx) {
+      const openui = ctx && ctx.openui;
+      if (!openui) return undefined;
+      if (props.mode !== "range") {
+        return wireControl(container, "input.janus-openui-date", "DatePicker", props, ctx, root => root.value);
+      }
+      const root = container.querySelector(".janus-openui-date-range") || container;
+      const from = root.querySelector('input[name$="-from"]');
+      const to = root.querySelector('input[name$="-to"]');
+      if (!from || !to) return undefined;
+      const name = String(props.name ?? "");
+      const formName = J.formName(root);
+      const rules = contractRules(props.rules);
+      const validation = openui.formValidation;
+      const read = () => [from.value, to.value];
+      const set = () => {
+        openui.setFieldValue(formName, "DatePicker", name, read(), true);
+        if (rules.length && validation && typeof validation.clearFieldError === "function") {
+          validation.clearFieldError(name);
+        }
+      };
+      const validate = () => {
+        if (!rules.length || !validation || typeof validation.validateField !== "function") return;
+        validation.validateField(name, read(), rules);
+      };
+      const clear = () => {
+        if (validation && typeof validation.clearFieldError === "function") {
+          validation.clearFieldError(name);
+        }
+      };
+      [from, to].forEach(input => {
+        input.addEventListener("input", set);
+        input.addEventListener("change", set);
+        input.addEventListener("blur", validate);
+        input.addEventListener("focus", clear);
+      });
+      return () => {
+        [from, to].forEach(input => {
+          input.removeEventListener("input", set);
+          input.removeEventListener("change", set);
+          input.removeEventListener("blur", validate);
+          input.removeEventListener("focus", clear);
+        });
+      };
     }
-    const value = typeof props.value === "string" ? props.value : "";
-    return `<input type="date" id="${ctx.escape(id)}" name="${ctx.escape(name)}" class="janus-openui-input janus-openui-date" data-component="DatePicker"${value ? ` value="${ctx.escape(value)}"` : ""}${ruleAttrs(props.rules, ctx)}${J.runtimeMissing(ctx)}>`;
   });
 
   janus.openui.register("Slider", {
@@ -1631,18 +1978,23 @@ const JanusOpenUI = (() => {
       const id = controlId(props);
       const min = Number.isFinite(props.min) ? props.min : 0;
       const max = Number.isFinite(props.max) ? props.max : 100;
-      const start = Array.isArray(props.value) && Number.isFinite(props.value[0]) ? props.value[0]
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const stored = fieldValue(openui, formName, String(props.name ?? ""), props.value ?? props.defaultValue);
+      const candidate = Array.isArray(stored) ? stored[0] : stored;
+      const start = Number.isFinite(candidate) ? candidate
         : Array.isArray(props.defaultValue) && Number.isFinite(props.defaultValue[0]) ? props.defaultValue[0]
           : min;
       const variant = props.variant === "discrete" ? "discrete" : "continuous";
       const step = Number.isFinite(props.step) ? props.step : (variant === "discrete" ? 1 : "any");
       const label = props.label ? `<span class="janus-openui-slider-label">${ctx.escape(props.label)}</span>` : "";
       return `<div class="janus-openui-slider" data-name="${ctx.escape(props.name ?? "")}" data-variant="${variant}"${J.runtimeMissing(ctx)}>`
-        + `${label}<input type="range" id="${ctx.escape(id)}" name="${ctx.escape(props.name ?? "")}" class="janus-openui-range" data-component="Slider" min="${ctx.escape(min)}" max="${ctx.escape(max)}" step="${ctx.escape(step)}" value="${ctx.escape(start)}"${ruleAttrs(props.rules, ctx)}>`
+        + `${label}<input type="range" id="${ctx.escape(id)}" name="${ctx.escape(props.name ?? "")}" class="janus-openui-range" data-component="Slider" min="${ctx.escape(min)}" max="${ctx.escape(max)}" step="${ctx.escape(step)}" value="${ctx.escape(start)}"${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}>`
         + `<output class="janus-openui-slider-value" for="${ctx.escape(id)}">${ctx.escape(start)}</output></div>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
+      const validation = openui ? openui.formValidation : null;
       return eachRoot(container, ".janus-openui-slider", root => {
         const input = root.querySelector('input[type="range"]');
         const output = root.querySelector("output.janus-openui-slider-value");
@@ -1652,9 +2004,15 @@ const JanusOpenUI = (() => {
         if (openui && Array.isArray(props.defaultValue)) {
           hydrateDefault(openui, formName, "Slider", name, props.defaultValue);
         }
+        if (openui) {
+          registerRules(openui, formName, name, props.rules, [Number(input.value)]);
+        }
         const update = () => {
           output.textContent = input.value;
-          if (openui) openui.setFieldValue(formName, "Slider", name, [Number(input.value)], true);
+          if (openui) {
+            openui.setFieldValue(formName, "Slider", name, [Number(input.value)], true);
+            validateField(validation, name, Number(input.value), props.rules);
+          }
         };
         input.addEventListener("input", update);
         return () => input.removeEventListener("input", update);
@@ -1667,17 +2025,29 @@ const JanusOpenUI = (() => {
       const items = recordsOf(props, "items");
       if (!items.length) return "";
       const name = String(props.name ?? "");
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const stored = fieldValue(openui, formName, name, undefined);
+      const checkedFor = item => stored && typeof stored === "object" && Object.prototype.hasOwnProperty.call(stored, item.name)
+        ? stored[item.name] === true
+        : item.defaultChecked === true;
+      const defaults = {};
+      items.forEach(item => {
+        if (item.defaultChecked !== undefined) defaults[item.name] = item.defaultChecked === true;
+      });
+      registerRules(openui, formName, name, props.rules, Object.keys(defaults).length ? defaults : undefined);
       const options = items.map(item => {
         const id = J.uid("janus-openui-check");
-        const checked = item.defaultChecked === true ? " checked" : "";
+        const checked = checkedFor(item) ? " checked" : "";
         const label = `<strong>${ctx.escape(item.label ?? item.name ?? "")}</strong>`;
         const description = item.description ? `<small>${ctx.escape(item.description)}</small>` : "";
         return `<label class="janus-openui-check" for="${ctx.escape(id)}"><input type="checkbox" id="${ctx.escape(id)}" name="${ctx.escape(item.name ?? "")}" data-component="CheckBoxGroup"${checked}><span class="janus-openui-check-text">${label}${description}</span></label>`;
       }).join("");
-      return `<fieldset class="janus-openui-check-group" data-name="${ctx.escape(name)}"${J.runtimeMissing(ctx)}><legend>${ctx.escape(name)}</legend>${options}</fieldset>`;
+      return `<fieldset class="janus-openui-check-group" data-name="${ctx.escape(name)}" aria-label="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>${options}</fieldset>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
+      const validation = openui ? openui.formValidation : null;
       return eachRoot(container, ".janus-openui-check-group", root => {
         if (!openui) return undefined;
         const name = root.getAttribute("data-name") || String(props.name ?? "");
@@ -1693,7 +2063,7 @@ const JanusOpenUI = (() => {
             if (input.name) value[input.name] = input.checked;
           });
           openui.setFieldValue(formName, "CheckBoxGroup", name, value, true);
-          validateField(openui, name, value, props.rules);
+          validateField(validation, name, value, props.rules);
         };
         root.addEventListener("change", onChange);
         return () => root.removeEventListener("change", onChange);
@@ -1708,7 +2078,11 @@ const JanusOpenUI = (() => {
       const items = recordsOf(props, "items");
       if (!items.length) return "";
       const name = String(props.name ?? "");
-      const current = props.value ?? props.defaultValue ?? null;
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      registerRules(openui, formName, name, props.rules, props.defaultValue);
+      const stored = fieldValue(openui, formName, name, props.value ?? props.defaultValue);
+      const current = stored ?? null;
       const options = items.map(item => {
         const id = J.uid("janus-openui-radio");
         const checked = current != null && String(current) === String(item.value) ? " checked" : "";
@@ -1716,10 +2090,11 @@ const JanusOpenUI = (() => {
         const description = item.description ? `<small>${ctx.escape(item.description)}</small>` : "";
         return `<label class="janus-openui-radio" for="${ctx.escape(id)}"><input type="radio" id="${ctx.escape(id)}" name="${ctx.escape(name)}" value="${ctx.escape(item.value ?? "")}" data-component="RadioGroup"${checked}><span class="janus-openui-check-text">${label}${description}</span></label>`;
       }).join("");
-      return `<fieldset class="janus-openui-radio-group" data-name="${ctx.escape(name)}"${J.runtimeMissing(ctx)}><legend>${ctx.escape(name)}</legend>${options}</fieldset>`;
+      return `<fieldset class="janus-openui-radio-group" data-name="${ctx.escape(name)}" aria-label="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>${options}</fieldset>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
+      const validation = openui ? openui.formValidation : null;
       return eachRoot(container, ".janus-openui-radio-group", root => {
         if (!openui) return undefined;
         const name = root.getAttribute("data-name") || String(props.name ?? "");
@@ -1729,7 +2104,7 @@ const JanusOpenUI = (() => {
           const checked = root.querySelector('input[type="radio"]:checked');
           const value = checked ? checked.value : undefined;
           openui.setFieldValue(formName, "RadioGroup", name, value, true);
-          validateField(openui, name, value, props.rules);
+          validateField(validation, name, value, props.rules);
         };
         root.addEventListener("change", onChange);
         return () => root.removeEventListener("change", onChange);
@@ -1744,18 +2119,34 @@ const JanusOpenUI = (() => {
       const items = recordsOf(props, "items");
       if (!items.length) return "";
       const name = String(props.name ?? "");
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const stored = fieldValue(openui, formName, name, undefined);
+      const checkedFor = item => stored && typeof stored === "object" && Object.prototype.hasOwnProperty.call(stored, item.name)
+        ? stored[item.name] === true
+        : item.defaultChecked === true;
+      const defaults = {};
+      items.forEach(item => {
+        if (item.defaultChecked !== undefined) defaults[item.name] = item.defaultChecked === true;
+      });
+      registerRules(openui, formName, name, props.rules, Object.keys(defaults).length ? defaults : undefined);
       const variant = props.variant || "clear";
       const options = items.map(item => {
         const id = J.uid("janus-openui-switch");
         const checked = item.defaultChecked === true ? " checked" : "";
-        const label = item.label ? `<strong>${ctx.escape(item.label)}</strong>` : "";
-        const description = item.description ? `<small>${ctx.escape(item.description)}</small>` : "";
-        return `<label class="janus-openui-switch" for="${ctx.escape(id)}"><input type="checkbox" role="switch" id="${ctx.escape(id)}" name="${ctx.escape(item.name ?? "")}" data-component="SwitchGroup"${checked}><span class="janus-openui-switch-track" aria-hidden="true"></span><span class="janus-openui-switch-text">${label}${description}</span></label>`;
+        const labelId = `${id}-label`;
+        const descId = `${id}-desc`;
+        const label = item.label ? `<strong id="${ctx.escape(labelId)}">${ctx.escape(item.label)}</strong>` : "";
+        const description = item.description ? `<small id="${ctx.escape(descId)}">${ctx.escape(item.description)}</small>` : "";
+        const labelledBy = label ? ` aria-labelledby="${ctx.escape(labelId)}"` : "";
+        const describedBy = description ? ` aria-describedby="${ctx.escape(descId)}"` : "";
+        return `<label class="janus-openui-switch" for="${ctx.escape(id)}"><input type="checkbox" role="switch" id="${ctx.escape(id)}" name="${ctx.escape(item.name ?? "")}" data-component="SwitchGroup"${labelledBy}${describedBy}${checked}><span class="janus-openui-switch-track" aria-hidden="true"></span><span class="janus-openui-switch-text">${label}${description}</span></label>`;
       }).join("");
-      return `<fieldset class="janus-openui-switch-group" data-name="${ctx.escape(name)}" data-variant="${ctx.escape(variant)}"${J.runtimeMissing(ctx)}><legend>${ctx.escape(name)}</legend>${options}</fieldset>`;
+      return `<fieldset class="janus-openui-switch-group" data-name="${ctx.escape(name)}" data-variant="${ctx.escape(variant)}" aria-label="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>${options}</fieldset>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
+      const validation = openui ? openui.formValidation : null;
       return eachRoot(container, ".janus-openui-switch-group", root => {
         if (!openui) return undefined;
         const name = root.getAttribute("data-name") || String(props.name ?? "");
@@ -1771,6 +2162,7 @@ const JanusOpenUI = (() => {
             if (input.name) value[input.name] = input.checked;
           });
           openui.setFieldValue(formName, "SwitchGroup", name, value, true);
+          validateField(validation, name, value, props.rules);
         };
         root.addEventListener("change", onChange);
         return () => root.removeEventListener("change", onChange);
@@ -1786,7 +2178,9 @@ const JanusOpenUI = (() => {
       const type = props.type === "single" || props.type === "multiple" ? props.type : "multiple";
       const items = recordsOf(props, "items").filter(item => item.value != null && item.value !== "");
       if (!items.length) return "";
-      const selected = selectionOf(type, props.defaultValue);
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const selected = selectionOf(type, fieldValue(openui, formName, name, props.defaultValue));
       const pills = items.map(item => {
         const value = String(item.value);
         const pressed = selected.includes(value) ? "true" : "false";
@@ -1808,18 +2202,39 @@ const JanusOpenUI = (() => {
       const type = props.type === "single" || props.type === "multiple" ? props.type : "single";
       const items = recordsOf(props, "items").filter(item => item.value != null && item.value !== "");
       if (!items.length) return "";
-      const selected = selectionOf(type, props.defaultValue);
+      const openui = ctx && ctx.openui;
+      const formName = openui && typeof openui.getFormName === "function" ? openui.getFormName() : undefined;
+      const selected = selectionOf(type, fieldValue(openui, formName, name, props.defaultValue));
       const cards = items.map(item => {
         const value = String(item.value);
-        const pressed = selected.includes(value) ? "true" : "false";
+        const checked = selected.includes(value) ? " checked" : "";
+        const inputType = type === "single" ? "radio" : "checkbox";
         const media = item.topContent ? `<span class="janus-openui-option-media">${ctx.renderChildren(item.topContent)}</span>` : "";
         const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${ctx.escape(item.subtitle)}</span>` : "";
-        return `<button type="button" class="janus-openui-option-card" data-value="${ctx.escape(value)}" aria-pressed="${pressed}"${item.disabled === true ? " disabled" : ""}>${media}<span class="janus-openui-option-title">${ctx.escape(item.title ?? value)}</span>${subtitle}</button>`;
+        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${ctx.escape(item.title ?? value)}</span>${subtitle}</span></label>`;
       }).join("");
-      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}${hiddenInputs(name, selected, "OptionCards", ctx)}</div>`;
+      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}</div>`;
     },
     mount(container, props, ctx) {
-      return wireSelection(container, ".janus-openui-option-cards", ".janus-openui-option-card", "OptionCards", props, ctx);
+      const openui = ctx && ctx.openui;
+      return eachRoot(container, ".janus-openui-option-cards", root => {
+        const name = root.getAttribute("data-name") || String(props.name ?? "");
+        const type = root.getAttribute("data-type") === "single" ? "single" : "multiple";
+        const formName = J.formName(root);
+        if (openui && props.defaultValue !== undefined) {
+          const selected = selectionOf(type, props.defaultValue);
+          hydrateDefault(openui, formName, "OptionCards", name, type === "single" ? (selected[0] ?? undefined) : selected);
+        }
+        const onChange = () => {
+          if (!openui) return;
+          const values = [...root.querySelectorAll("input:checked")].map(input => input.value);
+          const stored = type === "single" ? (values[0] ?? undefined) : values;
+          openui.setFieldValue(formName, "OptionCards", name, stored, true);
+          validateField(openui, name, stored, props.rules);
+        };
+        root.addEventListener("change", onChange);
+        return () => root.removeEventListener("change", onChange);
+      });
     }
   });
 
@@ -1827,6 +2242,12 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("FormControl", (props, ctx) => {
     const input = props.input;
+    const inputProps = input && typeof input === "object" && input.props && typeof input.props === "object" ? input.props : {};
+    let fieldName = inputProps.name;
+    if (fieldName && typeof fieldName === "object" && fieldName.name) fieldName = fieldName.name;
+    const error = fieldName
+      ? ctx.openui?.formValidation?.getFieldError(String(fieldName))
+      : undefined;
     const grouped = GROUPED[typeNameOf(input)] === true;
     const id = J.uid("janus-openui-field");
     let label;
@@ -1838,7 +2259,9 @@ const JanusOpenUI = (() => {
     } else {
       label = `<span class="janus-openui-label" id="${ctx.escape(id)}">${ctx.escape(props.label ?? "")}</span>`;
     }
-    const hint = props.hint ? `<p class="janus-openui-hint">${ctx.escape(props.hint)}</p>` : "";
+    const hint = error
+      ? `<p class="janus-openui-hint janus-openui-hint-error" role="alert">${ctx.escape(error)}</p>`
+      : props.hint ? `<p class="janus-openui-hint">${ctx.escape(props.hint)}</p>` : "";
     return `<div class="janus-openui-form-control">${label}<div class="janus-openui-form-control-input">${ctx.renderChildren(input)}</div>${hint}</div>`;
   });
 
@@ -1865,25 +2288,20 @@ const JanusOpenUI = (() => {
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
       return eachRoot(container, "form.janus-openui-form", form => {
+        const formName = form.getAttribute("data-form-name") || String(props.name ?? "");
         const onSubmit = event => {
           // Always stop the native submit so the note cannot navigate, runtime or not.
           event.preventDefault();
           if (!openui) return;
-
-          const formName = form.getAttribute("data-form-name") || undefined;
-          const values = collectValues(form);
-          const types = {};
-          Array.from(form.elements || []).forEach(element => {
-            if (element.name && !(element.name in types)) {
-              types[element.name] = element.getAttribute("data-component") || undefined;
+          // The form's own mount runs outside the render scope its render created;
+          // re-enter it so formValidation is this form's context.
+          if (typeof openui.beginForm === "function") openui.beginForm(formName);
+          try {
+            if (openui.formValidation && typeof openui.formValidation.validateForm === "function") {
+              openui.formValidation.validateForm();
             }
-          });
-
-          for (const [name, value] of Object.entries(values)) {
-            openui.setFieldValue(formName, types[name], name, value, true);
-          }
-          if (openui.formValidation && typeof openui.formValidation.validateForm === "function") {
-            openui.formValidation.validateForm();
+          } finally {
+            if (typeof openui.endForm === "function") openui.endForm();
           }
         };
         form.addEventListener("submit", onSubmit);
@@ -1902,6 +2320,7 @@ const JanusOpenUI = (() => {
   function attachClick(container, selector, component, props, ctx) {
     if (!container || typeof container.querySelectorAll !== "function") return () => {};
     const openui = ctx && ctx.openui;
+    const validation = openui ? openui.formValidation : null;
     const buttons = Array.from(container.querySelectorAll(selector));
     const cleanups = buttons.map(button => {
       const onClick = event => {
@@ -1914,8 +2333,13 @@ const JanusOpenUI = (() => {
 
         // Match the React pack: primary form buttons validate the form first.
         if (component === "Button" && form && (props.variant || "primary") === "primary") {
-          const validation = openui.formValidation;
-          if (validation && typeof validation.validateForm === "function" && !validation.validateForm()) {
+          let formValidation = validation;
+          if (!formValidation && formName && typeof openui.beginForm === "function") {
+            openui.beginForm(formName);
+            formValidation = openui.formValidation;
+            openui.endForm();
+          }
+          if (formValidation && typeof formValidation.validateForm === "function" && !formValidation.validateForm()) {
             return;
           }
         }

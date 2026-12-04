@@ -20,7 +20,8 @@ function ruleType(rule) {
 }
 
 function ruleValue(rule, key) {
-  return rule && typeof rule === "object" ? rule[key] : undefined;
+  if (!rule || typeof rule !== "object") return undefined;
+  return rule[key] ?? rule.value;
 }
 
 function validateValue(value, rules) {

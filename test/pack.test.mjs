@@ -98,8 +98,8 @@ test("bar charts render axes, tick labels, xLabel, yLabel and height", () => {
   assert.match(markup, /viewBox="0 0 320 220"/);
   assert.match(markup, /janus-openui-y-tick/);
   assert.match(markup, /janus-openui-x-tick/);
-  assert.match(markup, />Day<\/text>/);
-  assert.match(markup, />Items<\/text>/);
+  assert.match(markup, /janus-openui-x-axis-label[^>]*>Day</);
+  assert.match(markup, /janus-openui-y-axis-label[^>]*>Items</);
   assert.match(markup, /janus-openui-legend-item/);
 });
 
@@ -119,8 +119,8 @@ test("donut charts show the centre total and side legend percentages", () => {
   assert.match(markup, /janus-openui-pie-donut/);
   assert.match(markup, /janus-openui-donut-total/);
   assert.match(markup, />42<\/text>/);
-  assert.match(markup, /29%/);
-  assert.match(markup, /71%/);
+  assert.match(markup, /28\.6%/);
+  assert.match(markup, /71\.4%/);
 });
 
 test("text content is escaped, not interpreted as markup", () => {

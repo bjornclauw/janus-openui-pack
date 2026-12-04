@@ -3,9 +3,9 @@
   color: var(--text-normal);
 }
 
-.janus-openui-text[data-size="small"] { font-size: var(--font-smaller); }
+.janus-openui-text[data-size="small"] { font-size: var(--font-ui-medium, 14px); }
 .janus-openui-text[data-size="large"] { font-size: 1.05rem; }
-.janus-openui-text[data-size="small-heavy"] { font-size: var(--font-smaller); font-weight: 600; }
+.janus-openui-text[data-size="small-heavy"] { font-size: var(--font-ui-medium, 14px); font-weight: 600; }
 .janus-openui-text[data-size="large-heavy"] { font-size: 1.05rem; font-weight: 600; }
 
 .janus-openui-callout {
@@ -18,13 +18,13 @@
 }
 
 .janus-openui-callout strong {
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-callout p {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-callout[data-variant="info"] { border-left-color: var(--color-blue); }
@@ -41,7 +41,7 @@
 .janus-openui-inline-header p {
   margin: .1rem 0 0;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-markdown {
@@ -80,7 +80,7 @@
   border: 1px dashed var(--background-modifier-border);
   border-radius: var(--radius-s, 4px);
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
   background: var(--background-secondary);
 }
 
@@ -88,19 +88,32 @@
   margin: 0;
   display: grid;
   gap: .35rem;
-  justify-items: start;
+  justify-items: stretch;
+  width: 100%;
+}
+
+.janus-openui-image-block img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .janus-openui-image-block figcaption,
 .janus-openui-gallery-item figcaption {
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: .5rem;
+}
+
+.janus-openui-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .janus-openui-gallery-item {
@@ -111,15 +124,31 @@
 }
 
 .janus-openui-codeblock {
-  display: grid;
-  gap: .25rem;
+  position: relative;
+  display: block;
 }
 
-.janus-openui-code-label {
+.janus-openui-copy {
+  position: absolute;
+  top: .4rem;
+  right: .4rem;
+  padding: .2rem .4rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
   color: var(--text-muted);
-  font-size: var(--font-smaller);
-  text-transform: uppercase;
-  letter-spacing: .04em;
+  font: inherit;
+  font-size: var(--font-ui-medium, 14px);
+  cursor: pointer;
+}
+
+.janus-openui-copy:hover {
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+}
+
+.janus-openui-copy[data-copied="true"] {
+  color: var(--color-green);
 }
 
 .janus-openui-codeblock pre {
@@ -133,6 +162,25 @@
 .janus-openui-codeblock code {
   color: var(--text-normal);
   font-family: var(--font-monospace);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
   white-space: pre;
+}
+
+.janus-openui-callout strong,
+.janus-openui-callout p,
+.janus-openui-inline-header h4,
+.janus-openui-inline-header p {
+  font-size: 16px;
+}
+
+.janus-openui-codeblock pre code {
+  font-size: 13.3333px;
+}
+
+.janus-openui-copy {
+  font-size: 13px;
+}
+
+.janus-openui-markdown {
+  font-size: 16px;
 }

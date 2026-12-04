@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { createHarness, escapeHtml, formatNumber } from "./harness.mjs";
@@ -58,10 +58,7 @@ function mountProgram(source, options = {}) {
   for (const task of mounts) {
     const container = document.querySelector(`[data-test-mount="${task.id}"]`);
     assert.ok(container, `missing mount container for ${task.typeName}`);
-    const cleanup = task.renderer.mount(container, task.props, {
-      ...context(),
-      janus: {}
-    });
+    const cleanup = task.renderer.mount(container, task.props, context());
     if (typeof cleanup === "function") cleanups.push(cleanup);
   }
   return { dom, document, root: document.getElementById("root"), cleanups };
@@ -113,6 +110,8 @@ test("a primary form button validates before running", () => {
     ])
   ])`, { openui });
 
+  // Event handlers must use the form context captured during mount, not the live getter.
+  openui.formValidation = null;
   document.querySelector(".janus-openui-button").click();
   assert.deepEqual(calls(openui, "validateForm").map(call => call.args), [[false]]);
   assert.equal(openui.actions.length, 0);
@@ -143,8 +142,12 @@ test("Form submits named values through ctx.openui", () => {
     ])
   ])`, { openui });
 
-  document.querySelector('input[name="check"]').value = "Alignment";
-  document.querySelector('textarea[name="notes"]').value = "Check the bearing";
+  const input = document.querySelector('input[name="check"]');
+  const notes = document.querySelector('textarea[name="notes"]');
+  input.value = "Alignment";
+  input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  notes.value = "Check the bearing";
+  notes.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   document.querySelector("form.janus-openui-form").dispatchEvent(
     new dom.window.Event("submit", { bubbles: true, cancelable: true })
   );
@@ -154,6 +157,143 @@ test("Form submits named values through ctx.openui", () => {
     ["check", "TextArea", "notes", "Check the bearing", true]
   ]);
   assert.deepEqual(calls(openui, "validateForm").map(call => call.args), [[true]]);
+});
+
+test("Input writes its value and validates through ctx.openui", () => {
+  const openui = createOpenUiMock();
+  const { dom, document } = mountProgram(`root = Stack([
+    Form("check", Buttons([Button("Save")]), [
+      FormControl("Name", Input("name", "Alex", "text", { required: true }))
+    ])
+  ])`, { openui });
+
+  const input = document.querySelector('input[name="name"]');
+  assert.equal(input.placeholder, "Alex");
+  input.value = "Jamie";
+  input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  openui.formValidation = null;
+  input.dispatchEvent(new dom.window.Event("blur", { bubbles: true }));
+
+  assert.deepEqual(calls(openui, "setFieldValue").map(call => call.args), [
+    ["check", "Input", "name", "Jamie", true]
+  ]);
+  assert.deepEqual(calls(openui, "registerField").map(call => call.args[0]), ["name"]);
+  assert.ok(calls(openui, "validateField").length > 0);
+});
+
+test("Input renders a stored value and the form error", () => {
+  const openui = createOpenUiMock();
+  openui.setFieldValue("check", "Input", "name", "Stored");
+  openui.formValidation.errors.name = "This field is required";
+
+  const { document } = mountProgram(`root = Stack([
+    Form("check", Buttons([Button("Save")]), [
+      FormControl("Name", Input("name", "Alex", "text", { required: true }))
+    ])
+  ])`, { openui });
+
+  assert.equal(document.querySelector('input[name="name"]').value, "Stored");
+  assert.equal(document.querySelector(".janus-openui-hint-error").textContent, "This field is required");
+});
+
+test("TextArea, Select and DatePicker write their values through ctx.openui", () => {
+  const openui = createOpenUiMock();
+  const { dom, document } = mountProgram(`root = Stack([
+    Form("check", Buttons([Button("Save")]), [
+      FormControl("Notes", TextArea("notes", "Notes", 2)),
+      FormControl("Choice", Select("choice", [SelectItem("a", "A"), SelectItem("b", "B")], "Pick")),
+      FormControl("Date", DatePicker("date", "single"))
+    ])
+  ])`, { openui });
+
+  const notes = document.querySelector('textarea[name="notes"]');
+  notes.value = "Hello";
+  notes.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+
+  const select = document.querySelector('select[name="choice"]');
+  select.value = "b";
+  select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+
+  const date = document.querySelector('input[name="date"]');
+  date.value = "2026-12-04";
+  date.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+
+  assert.deepEqual(calls(openui, "setFieldValue").map(call => call.args), [
+    ["check", "TextArea", "notes", "Hello", true],
+    ["check", "Select", "choice", "b", true],
+    ["check", "DatePicker", "date", "2026-12-04", true]
+  ]);
+});
+
+test("Callout hides without a runtime and auto-dismisses a reactive binding", () => {
+  const plain = mountProgram('root = Stack([Callout("info", "Title", "Body")])');
+  assert.equal(plain.document.querySelector(".janus-openui-callout").getAttribute("data-openui-runtime"), "missing");
+
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const dismissed = [];
+    const field = { isReactive: true, value: true, setValue: value => dismissed.push(value) };
+    const { document, cleanups } = mountProgram('root = Stack([Callout("info", "Title", "Body")])', {
+      openui: { getStateField: () => field }
+    });
+    assert.ok(document.querySelector(".janus-openui-callout"));
+    mock.timers.tick(3000);
+    assert.deepEqual(dismissed, [false]);
+    cleanups.forEach(cleanup => cleanup());
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("Modal close clears a reactive open binding", () => {
+  const openui = createOpenUiMock({ state: { open: true }, reactive: ["open"] });
+  const { document } = mountProgram('root = Stack([Modal("Demo", true, [TextContent("Inside")])])', { openui });
+  const dialog = document.querySelector("dialog.janus-openui-modal");
+  dialog.close = () => dialog.removeAttribute("open");
+  dialog.querySelector("[data-modal-close]").click();
+  assert.deepEqual(calls(openui, "setState").map(call => call.args), [["open", false]]);
+});
+
+test("Card and list actions run through ctx.openui", () => {
+  const openui = createOpenUiMock();
+  const { document } = mountProgram(`root = Stack([
+    SnippetCardBlock([
+      SnippetCardItem("a", IconText(Icon("star"), null, null, "One"), Text("text", "1"))
+    ], "grid", true, @Set($count, 1)),
+    ListBlock([
+      ListItem("Task", null, null, "Open", @Set($count, 2))
+    ])
+  ])`, { openui });
+
+  const card = document.querySelector(".janus-openui-snippet-block");
+  assert.equal(card.getAttribute("data-openui-runtime"), null);
+  card.querySelector(".janus-openui-icon-text, .janus-openui-snippet-card")?.click();
+  card.click();
+  assert.ok(calls(openui, "run").length > 0);
+
+  const listItem = document.querySelector(".janus-openui-list-item[data-has-action]");
+  listItem.click();
+  assert.ok(calls(openui, "run").length > 1);
+});
+
+test("Host bridges feed Markdown, icons, highlighting and asset paths", () => {
+  const openui = createOpenUiMock({
+    markdown: { render: text => `<em>${text}</em>` },
+    icon: name => `<svg data-icon="${name}"></svg>`,
+    highlight: code => `<span class="hl">${code}</span>`,
+    resolveAsset: src => `app://${src}`
+  });
+  const { document } = mountProgram(`root = Stack([
+    MarkDownRenderer("Hello"),
+    Icon("star"),
+    CodeBlock("js", "const x = 1"),
+    Image("Alt", "vault/a.png")
+  ])`, { openui });
+
+  assert.match(document.querySelector(".janus-openui-markdown").innerHTML, /<em>Hello<\/em>/);
+  assert.match(document.querySelector(".janus-openui-icon").innerHTML, /data-icon="star"/);
+  assert.match(document.querySelector(".janus-openui-codeblock code").innerHTML, /class="hl"/);
+  assert.equal(document.querySelector("img.janus-openui-image").getAttribute("src"), "app://vault/a.png");
 });
 
 test("Chips without a runtime toggles locally and is marked", () => {
@@ -248,7 +388,7 @@ test("EditableTable writes rows through ctx.openui", () => {
   input.dispatchEvent(new window.Event("change", { bubbles: true }));
 
   assert.deepEqual(calls(openui, "setFieldValue").map(call => call.args), [
-    [undefined, "EditableTable", "roster", [{ id: "1", values: ["Jamie"] }], true]
+    ["roster", "EditableTable", "roster", [{ id: "1", values: ["Jamie"] }], true]
   ]);
 });
 

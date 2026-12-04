@@ -22,8 +22,8 @@
 
   janus.openui.register("MarkDownRenderer", (props, ctx) => {
     const variant = props.variant || "clear";
-    const bridge = ctx.janus && ctx.janus.markdown && typeof ctx.janus.markdown.render === "function"
-      ? ctx.janus.markdown.render
+    const bridge = ctx.openui && ctx.openui.markdown && typeof ctx.openui.markdown.render === "function"
+      ? ctx.openui.markdown.render
       : null;
     let body;
     if (bridge) {
@@ -40,12 +40,31 @@
     return `<div class="janus-openui-markdown" data-variant="${ctx.escape(variant)}">${body}</div>`;
   });
 
-  janus.openui.register("Callout", (props, ctx) => {
-    if (props.visible === false) return "";
-    const variant = props.variant || "info";
-    const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
-    const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
-    return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}">${title}${description}</div>`;
+  janus.openui.register("Callout", {
+    render(props, ctx) {
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("visible", props.visible)
+        : null;
+      const isVisible = field
+        ? field.value !== false && field.value !== "false"
+        : props.visible !== false;
+      if (!isVisible) return "";
+      const variant = props.variant || "info";
+      const title = props.title ? `<strong>${ctx.escape(props.title)}</strong>` : "";
+      const description = props.description ? `<p>${ctx.escape(props.description)}</p>` : "";
+      return `<div class="janus-openui-callout" data-variant="${ctx.escape(variant)}"${J.runtimeMissing(ctx)}>${title}${description}</div>`;
+    },
+    mount(container, props, ctx) {
+      const openui = ctx && ctx.openui;
+      if (!openui || typeof openui.getStateField !== "function") return undefined;
+      const field = openui.getStateField("visible", props.visible);
+      if (!field.isReactive) return undefined;
+      const isVisible = field.value !== false && field.value !== "false";
+      if (!isVisible) return undefined;
+      const timer = setTimeout(() => field.setValue(false), 3000);
+      return () => clearTimeout(timer);
+    }
   });
 
   janus.openui.register("Image", (props, ctx) => {
@@ -53,7 +72,8 @@
       const label = props.alt ? ctx.escape(props.alt) : "Image";
       return `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div>`;
     }
-    return `<img class="janus-openui-image" src="${ctx.escape(props.src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
+    const src = J.resolveAsset(ctx, props.src);
+    return `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
   });
 
   janus.openui.register("ImageBlock", (props, ctx) => {
@@ -61,8 +81,8 @@
       const label = props.alt ? ctx.escape(props.alt) : "Image";
       return `<figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure>`;
     }
-    const caption = props.alt ? `<figcaption>${ctx.escape(props.alt)}</figcaption>` : "";
-    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(props.src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">${caption}</figure>`;
+    const src = J.resolveAsset(ctx, props.src);
+    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure>`;
   });
 
   janus.openui.register("ImageGallery", (props, ctx) => {
@@ -71,18 +91,41 @@
       .filter(item => item && typeof item === "object")
       .map(item => {
         const alt = item.alt ?? "";
-        const details = item.details ? `<figcaption>${ctx.escape(item.details)}</figcaption>` : "";
+        const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
+        const src = J.resolveAsset(ctx, item.src);
         const visual = item.src
-          ? `<img class="janus-openui-image" src="${ctx.escape(item.src)}" alt="${ctx.escape(alt)}" loading="lazy">`
+          ? `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
           : `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(alt || "Image")}">${ctx.escape(alt || "Image")}</div>`;
-        return `<figure class="janus-openui-gallery-item">${visual}${details}</figure>`;
+        return `<figure class="janus-openui-gallery-item"${details}>${visual}</figure>`;
       })
       .join("");
     return `<div class="janus-openui-gallery">${items}</div>`;
   });
 
-  janus.openui.register("CodeBlock", (props, ctx) => {
-    const label = props.language ? `<span class="janus-openui-code-label">${ctx.escape(props.language)}</span>` : "";
-    return `<div class="janus-openui-codeblock">${label}<pre><code>${ctx.escape(props.codeString ?? "")}</code></pre></div>`;
+  janus.openui.register("CodeBlock", {
+    render(props, ctx) {
+      const code = String(props.codeString ?? "");
+      const highlight = ctx.openui && typeof ctx.openui.highlight === "function"
+        ? ctx.openui.highlight(code, String(props.language ?? ""))
+        : null;
+      const body = highlight != null && highlight !== "" ? highlight : ctx.escape(code);
+      return `<div class="janus-openui-codeblock"><button type="button" class="janus-openui-copy" data-copy="true" aria-label="Copy code"><span aria-hidden="true">Copy</span></button><pre><code data-language="${ctx.escape(props.language ?? "")}">${body}</code></pre></div>`;
+    },
+    mount(container, props) {
+      const button = container.querySelector("[data-copy]");
+      if (!button) return undefined;
+      const code = String(props.codeString ?? "");
+      const onClick = async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          button.dataset.copied = "true";
+          setTimeout(() => { delete button.dataset.copied; }, 1000);
+        } catch (error) {
+          console.warn("Copy failed", error);
+        }
+      };
+      button.addEventListener("click", onClick);
+      return () => button.removeEventListener("click", onClick);
+    }
   });
 })();

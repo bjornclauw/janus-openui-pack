@@ -4,7 +4,7 @@
 
   janus.openui.register("Series", () => "");
 
-  janus.openui.register("BarChart", (props, ctx) => {
+  janus.openui.register("BarChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
@@ -14,7 +14,8 @@
     const maxValue = stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1);
-    const max = J.niceMax(maxValue);
+    const axis = J.axisTicks(maxValue);
+    const max = axis.max;
     const groupWidth = chart.plotWidth / labels.length;
     const barWidth = Math.max(3, Math.min(26, (groupWidth * 0.62) / (stacked ? 1 : series.length)));
     const centers = [];
@@ -48,16 +49,17 @@
       }
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, max, ctx)}${bars}${J.xTicks(chart, labels, centers, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx)}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("LineChart", (props, ctx) => {
+  janus.openui.register("LineChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const chart = J.frame(props, 180);
-    const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
     const stepped = props.variant === "step";
@@ -88,8 +90,8 @@
       if (path) paths += `<path class="janus-openui-line janus-openui-series-${seriesIndex % J.SERIES_COUNT}" d="${path.trim()}"/>`;
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, max, ctx)}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx)}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
   janus.openui.register("PieChart", (props, ctx) => {
     const labels = J.strings(props.labels);
@@ -145,13 +147,14 @@
       }));
   }
 
-  janus.openui.register("AreaChart", (props, ctx) => {
+  janus.openui.register("AreaChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const chart = J.frame(props, 180);
-    const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
     const stepped = props.variant === "step";
@@ -189,10 +192,10 @@
       flush(segment);
     });
 
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, max, ctx)}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx)}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("HorizontalBarChart", (props, ctx) => {
+  janus.openui.register("HorizontalBarChart", J.responsiveChart((props, ctx) => {
     let labels = J.strings(props.labels);
     let series = J.records(props.series);
     const raw = Array.isArray(props.series) ? props.series : [];
@@ -209,10 +212,11 @@
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const stacked = props.variant === "stacked";
-    const max = J.niceMax(stacked
+    const axis = J.axisTicks(stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
-    const width = 320;
+    const max = axis.max;
+    const width = Math.max(280, Math.min(2000, Number(props.__width) || 320));
     const left = 104;
     const right = 38;
     const top = 12;
@@ -229,17 +233,17 @@
       barHeight = Math.max(2, barHeight * (maxPlot / (labels.length * pitch())));
     }
     const plotHeight = labels.length * pitch();
-    const height = Math.max(120, Math.min(420, Math.round(top + plotHeight + bottom)));
+    const height = Math.max(256, Math.min(420, Math.round(top + plotHeight + bottom)));
     const baseline = top + plotHeight;
     const chart = { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline };
     const xOf = value => left + (Math.max(0, value) / max) * plotWidth;
 
     let grid = "";
-    for (let index = 0; index <= 4; index += 1) {
-      const x = left + (index / 4) * plotWidth;
+    axis.values.forEach((value, index) => {
+      const x = left + (value / max) * plotWidth;
       grid += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${x.toFixed(1)}" y1="${top}" x2="${x.toFixed(1)}" y2="${baseline}"/>`;
-      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber((max * index) / 4))}</text>`;
-    }
+      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
 
     let bars = "";
     labels.forEach((label, index) => {
@@ -258,8 +262,6 @@
           }
           cursor += barWidth;
         });
-        const total = values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0);
-        bars += `<text class="janus-openui-bar-value" x="${(cursor + 4).toFixed(1)}" y="${(middle + 3).toFixed(1)}">${ctx.escape(ctx.formatNumber(total))}</text>`;
       } else {
         series.forEach((item, seriesIndex) => {
           const value = Math.max(0, values[seriesIndex][index] || 0);
@@ -268,28 +270,26 @@
           if (barWidth > 0) {
             bars += `<rect class="janus-openui-series-${seriesIndex % J.SERIES_COUNT}" x="${left}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}"><title>${ctx.escape(`${item.category}: ${ctx.formatNumber(value)}`)}</title></rect>`;
           }
-          bars += `<text class="janus-openui-bar-value" x="${(left + barWidth + 4).toFixed(1)}" y="${(y + barHeight / 2 + 3).toFixed(1)}">${ctx.escape(ctx.formatNumber(value))}</text>`;
         });
       }
     });
 
-    const axis = props.xLabel
-      ? `<text class="janus-openui-axis-label" x="${chart.left + chart.plotWidth / 2}" y="${chart.height - 6}" text-anchor="middle">${ctx.escape(props.xLabel)}</text>`
-      : "";
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Horizontal bar chart")}">${grid}${bars}${axis}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    const xTitle = props.xLabel ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">X-Axis: ${ctx.escape(props.xLabel)}</div>` : "";
+    const yTitle = props.yLabel ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">Y-Axis: ${ctx.escape(props.yLabel)}</div>` : "";
+    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Horizontal bar chart")}">${grid}${bars}</svg>${xTitle}${yTitle}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
-  janus.openui.register("RadarChart", (props, ctx) => {
+  janus.openui.register("RadarChart", J.responsiveChart((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (labels.length < 3 || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const max = J.niceMax(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
-    const width = 320;
-    const height = 224;
-    const cx = 110;
-    const cy = 112;
-    const radius = 72;
+    const width = 300;
+    const height = 300;
+    const cx = 150;
+    const cy = 150;
+    const radius = 100;
     const angleOf = index => -Math.PI / 2 + (index / labels.length) * Math.PI * 2;
     const pointOf = (index, r) => {
       const angle = angleOf(index);
@@ -323,8 +323,8 @@
         dots += `<circle class="${cls}" cx="${point[0].toFixed(1)}" cy="${point[1].toFixed(1)}" r="2.5"><title>${ctx.escape(`${series[seriesIndex].category}: ${value === null ? "-" : ctx.formatNumber(value)}`)}</title></circle>`;
       });
     });
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radar chart")}">${grid}${shapes}${dots}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
-  });
+    return `<div class="janus-openui-chart janus-openui-radar"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radar chart")}">${grid}${shapes}${dots}</svg>${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+  }));
 
   janus.openui.register("RadialChart", (props, ctx) => {
     const pairs = slicePairs(props);
@@ -348,8 +348,7 @@
         rings += `<circle class="janus-openui-radial-bar janus-openui-series-${index % J.SERIES_COUNT}" cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" stroke-dasharray="${(frac * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 ${cx} ${cy})"><title>${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)}`)}</title></circle>`;
       }
     });
-    const center = `<text class="janus-openui-donut-total" x="${cx}" y="${cy + 1}" text-anchor="middle">${ctx.escape(ctx.formatNumber(total))}</text><text class="janus-openui-donut-label" x="${cx}" y="${cy + 14}" text-anchor="middle">Total</text>`;
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radial chart")}">${rings}${center}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
+    return `<div class="janus-openui-chart janus-openui-radial"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Radial chart")}">${rings}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
   });
 
   janus.openui.register("SingleStackedBarChart", (props, ctx) => {
@@ -363,20 +362,18 @@
     const y = 14;
     const barWidth = width - 8;
     const barHeight = 22;
-    let cursor = x;
-    let segments = `<rect class="janus-openui-stack-track" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}"/>`;
+    let segments = `<div class="janus-openui-single-stacked-track">`;
     pairs.forEach((pair, index) => {
-      const segWidth = (pair.value / total) * barWidth;
-      if (segWidth > 0) {
-        segments += `<rect class="janus-openui-series-${index % J.SERIES_COUNT}" x="${cursor.toFixed(1)}" y="${y}" width="${segWidth.toFixed(1)}" height="${barHeight}"><title>${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)} (${Math.round((pair.value / total) * 100)}%)`)}</title></rect>`;
+      const percent = (pair.value / total) * 100;
+      if (percent > 0) {
+        segments += `<span class="janus-openui-series-${index % J.SERIES_COUNT}" style="width:${percent.toFixed(2)}%" title="${ctx.escape(`${pair.label}: ${ctx.formatNumber(pair.value)} (${J.formatPercent(pair.value, total)})`)}"></span>`;
       }
-      cursor += segWidth;
     });
-    const caption = `<text class="janus-openui-axis-label" x="${x + barWidth / 2}" y="${y + barHeight + 18}" text-anchor="middle">${ctx.escape(`Total ${ctx.formatNumber(total)}`)}</text>`;
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${ctx.escape("Single stacked bar chart")}">${segments}${caption}</svg>${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total)}</div>`;
+    segments += `</div>`;
+    return `<div class="janus-openui-chart janus-openui-single-stacked">${segments}${J.legend(pairs.map(pair => ({ label: pair.label, value: pair.value })), ctx, total, { space: true })}</div>`;
   });
 
-  janus.openui.register("ScatterChart", (props, ctx) => {
+  janus.openui.register("ScatterChart", J.responsiveChart((props, ctx) => {
     const sets = J.records(props.datasets).map(item => ({
       name: String(item.name ?? ""),
       points: J.records(item.points)
@@ -409,20 +406,23 @@
     xMax += padX;
     yMin -= padY;
     yMax += padY;
-    const chart = J.frame(props, 200);
+    const chart = J.frame(props, 300);
     const xOf = value => chart.left + ((value - xMin) / (xMax - xMin)) * chart.plotWidth;
     const yOf = value => chart.baseline - ((value - yMin) / (yMax - yMin)) * chart.plotHeight;
+    // React's scatter axes label the data coordinates, not a dense 5-step grid.
+    const xTicks = [...new Set(allX)].sort((a, b) => a - b);
+    const yTicks = [...new Set(allY)].sort((a, b) => a - b);
     let grid = "";
-    for (let index = 0; index <= 4; index += 1) {
-      const yValue = yMin + ((yMax - yMin) * index) / 4;
-      const y = yOf(yValue);
-      grid += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
-      grid += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(yValue))}</text>`;
-      const xValue = xMin + ((xMax - xMin) * index) / 4;
-      const gx = xOf(xValue);
-      grid += `<line class="janus-openui-grid" x1="${gx.toFixed(1)}" y1="${chart.top}" x2="${gx.toFixed(1)}" y2="${chart.baseline}"/>`;
-      grid += `<text class="janus-openui-x-tick" x="${gx.toFixed(1)}" y="${(chart.baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(xValue))}</text>`;
-    }
+    yTicks.forEach(value => {
+      const y = yOf(value);
+      grid += `<line class="janus-openui-grid janus-openui-grid-zero" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
+      grid += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
+    xTicks.forEach(value => {
+      const x = xOf(value);
+      grid += `<line class="janus-openui-grid" x1="${x.toFixed(1)}" y1="${chart.top}" x2="${x.toFixed(1)}" y2="${chart.baseline}"/>`;
+      grid += `<text class="janus-openui-x-tick" x="${x.toFixed(1)}" y="${(chart.baseline + 16).toFixed(1)}" text-anchor="middle">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    });
     const zValues = withPoints.flatMap(set => set.points.map(point => point.z).filter(z => z !== null));
     const zMin = zValues.length ? Math.min(...zValues) : 0;
     const zMax = zValues.length ? Math.max(...zValues) : 0;
@@ -434,6 +434,8 @@
         dots += `<circle class="${cls}" cx="${xOf(point.x).toFixed(1)}" cy="${yOf(point.y).toFixed(1)}" r="${r.toFixed(1)}"><title>${ctx.escape(`${set.name} (${ctx.formatNumber(point.x)}, ${ctx.formatNumber(point.y)})`)}</title></circle>`;
       });
     });
-    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Scatter chart")}">${grid}${dots}${J.axisLabels(chart, props, ctx)}</svg>${J.legend(withPoints.map(set => ({ label: set.name })), ctx)}</div>`;
-  });
+    const xTitle = props.xLabel ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">X-Axis: ${ctx.escape(props.xLabel)}</div>` : "";
+    const yTitle = props.yLabel ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">Y-Axis: ${ctx.escape(props.yLabel)}</div>` : "";
+    return `<div class="janus-openui-chart"><svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Scatter chart")}">${grid}${dots}</svg>${xTitle}${yTitle}${J.legend(withPoints.map(set => ({ label: set.name })), ctx)}</div>`;
+  }));
 })();

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OpenUI testbench</title>
+    <link rel="stylesheet" href="/workbench/theme.css">
+  </head>
+  <body>
+    <header class="tb-header">
+      <div>
+        <strong>OpenUI testbench</strong>
+        <span id="source" class="tb-muted"></span>
+      </div>
+      <div class="tb-theme">
+        <label>Container
+          <input id="width" type="range" min="280" max="900" step="10" value="455">
+          <output id="width-value">fit</output>
+        </label>
+        <label><input id="fit" type="checkbox" checked> Fit pane</label>
+        <label><input id="guides" type="checkbox" checked> Guides</label>
+        <span id="scan-summary" class="tb-muted"></span>
+        <button id="scan" type="button" class="tb-button">Scan all</button>
+        <label><input id="runtime" type="checkbox" checked> Simulate runtime</label>
+        <label>Theme
+          <select id="theme">
+            <option value="dark">Obsidian dark</option>
+            <option value="light">Obsidian light</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main class="tb-main">
+      <aside class="tb-sidebar">
+        <input id="filter" placeholder="Filter components" autocomplete="off">
+        <label class="tb-problems"><input id="problems" type="checkbox"> Structural problems only</label>
+        <ol id="components"></ol>
+      </aside>
+
+      <section class="tb-view">
+        <div class="tb-title">
+          <h2 id="component">Loading…</h2>
+          <span id="status" class="tb-badge" data-status="unknown">—</span>
+          <span id="layout" class="tb-badge tb-layout" data-layout="stretch">should stretch</span>
+          <span id="typography" class="tb-badge tb-typography" hidden>fonts differ</span>
+          <span id="context" class="tb-muted"></span>
+        </div>
+
+        <div class="tb-panes">
+          <figure class="tb-pane">
+            <figcaption>React <span class="tb-pill">@openuidev/react-ui</span><span class="tb-size" id="react-size"></span><span class="tb-component" id="react-component"></span></figcaption>
+            <iframe id="react" title="React component"></iframe>
+          </figure>
+          <figure class="tb-pane">
+            <figcaption>Pack <span class="tb-pill">openui-official</span><span class="tb-size" id="pack-size"></span><span class="tb-component" id="pack-component"></span></figcaption>
+            <iframe id="pack" title="Pack component"></iframe>
+          </figure>
+        </div>
+
+        <details id="diff-details" class="tb-diff">
+          <summary id="diff-summary">Differences</summary>
+          <ul id="differences"></ul>
+        </details>
+
+        <details class="tb-source">
+          <summary>OpenUI program</summary>
+          <pre id="program"></pre>
+        </details>
+
+        <div class="tb-logs">
+          <div>
+            <h3>React events</h3>
+            <pre id="react-log">—</pre>
+          </div>
+          <div>
+            <h3>Pack events</h3>
+            <pre id="pack-log">—</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/workbench/app.js"></script>
+  </body>
+</html>

@@ -7,6 +7,7 @@
   function attachClick(container, selector, component, props, ctx) {
     if (!container || typeof container.querySelectorAll !== "function") return () => {};
     const openui = ctx && ctx.openui;
+    const validation = openui ? openui.formValidation : null;
     const buttons = Array.from(container.querySelectorAll(selector));
     const cleanups = buttons.map(button => {
       const onClick = event => {
@@ -19,8 +20,13 @@
 
         // Match the React pack: primary form buttons validate the form first.
         if (component === "Button" && form && (props.variant || "primary") === "primary") {
-          const validation = openui.formValidation;
-          if (validation && typeof validation.validateForm === "function" && !validation.validateForm()) {
+          let formValidation = validation;
+          if (!formValidation && formName && typeof openui.beginForm === "function") {
+            openui.beginForm(formName);
+            formValidation = openui.formValidation;
+            openui.endForm();
+          }
+          if (formValidation && typeof formValidation.validateForm === "function" && !formValidation.validateForm()) {
             return;
           }
         }

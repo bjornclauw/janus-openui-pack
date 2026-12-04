@@ -1,0 +1,133 @@
+import { createOpenUiMock } from "/contract/mock.mjs";
+
+const root = document.getElementById("root");
+const registrations = new Map();
+
+let cleanups = [];
+let mounts = [];
+let nextId = 0;
+let openui = null;
+let runtime = true;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  })[character] ?? character);
+}
+
+function formatNumber(value) {
+  if (!Number.isFinite(value)) return "0";
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 10) / 10);
+}
+
+function makeContext() {
+  const ctx = {
+    escape: escapeHtml,
+    formatNumber,
+    renderChildren: value => renderTree(value, ctx),
+    config: {},
+    ...(runtime ? { openui } : {})
+  };
+  return ctx;
+}
+
+function renderTree(value, ctx) {
+  if (value === null || value === undefined || typeof value === "boolean") return "";
+  if (Array.isArray(value)) return value.map(item => renderTree(item, ctx)).join("");
+  if (typeof value !== "object") return escapeHtml(value);
+
+  const typeName = value.typeName ?? (value.type !== "element" ? value.type : undefined);
+  const props = value.props ?? {};
+  const registration = registrations.get(typeName);
+  const renderer = typeof registration === "function" ? { render: registration } : registration;
+
+  if (!renderer) {
+    return `<div class="janus-openui-missing" data-component="${escapeHtml(typeName)}"></div>`;
+  }
+
+  if (renderer.mount) {
+    const id = `mount-${nextId += 1}`;
+    const inner = renderer.render ? renderer.render(props, ctx) : "";
+    mounts.push({ id, renderer, props });
+    return `<div data-tb-mount="${id}" style="display:contents">${inner}</div>`;
+  }
+
+  return renderer.render ? renderer.render(props, ctx) : "";
+}
+
+function postLog() {
+  window.parent.postMessage({
+    type: "log",
+    pane: "pack",
+    data: {
+      runtime,
+      calls: openui ? openui.calls.slice(-20) : [],
+      actions: openui ? openui.actions.slice(-10) : [],
+      markers: root.querySelectorAll('[data-openui-runtime="missing"]').length
+    }
+  }, "*");
+}
+
+function render(tree, withRuntime) {
+  runtime = withRuntime !== false;
+  cleanups.forEach(cleanup => {
+    try { cleanup(); } catch (error) { console.warn(error); }
+  });
+  cleanups = [];
+  mounts = [];
+  nextId = 0;
+  openui = runtime ? createOpenUiMock() : null;
+
+  const ctx = makeContext();
+  try {
+    root.innerHTML = renderTree(tree, ctx);
+  } catch (error) {
+    root.innerHTML = `<pre class="pane-error">${escapeHtml(String(error && error.stack || error))}</pre>`;
+    postLog();
+    return;
+  }
+
+  for (const mount of mounts) {
+    const container = root.querySelector(`[data-tb-mount="${mount.id}"]`);
+    if (!container) continue;
+    try {
+      const cleanup = mount.renderer.mount(container, mount.props, { ...ctx, janus: {} });
+      if (typeof cleanup === "function") cleanups.push(cleanup);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  postLog();
+}
+
+for (const name of ["click", "change", "input", "submit"]) {
+  document.addEventListener(name, () => setTimeout(postLog, 0), true);
+}
+
+window.addEventListener("message", event => {
+  const message = event.data || {};
+  if (message.type === "render") render(message.tree, message.runtime);
+  if (message.type === "theme") document.documentElement.dataset.theme = message.theme;
+  if (message.type === "guide") document.documentElement.dataset.guide = message.enabled ? "true" : "false";
+});
+
+fetch("/render.js")
+  .then(response => response.text())
+  .then(source => {
+    new Function("janus", source)({
+      openui: {
+        register(name, renderer) {
+          registrations.set(name, renderer);
+        }
+      }
+    });
+    window.parent.postMessage({ type: "ready", pane: "pack" }, "*");
+  })
+  .catch(error => {
+    root.innerHTML = `<pre class="pane-error">${escapeHtml(String(error))}</pre>`;
+  });

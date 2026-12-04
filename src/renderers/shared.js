@@ -48,11 +48,12 @@ const JanusOpenUI = (() => {
     return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
   }
 
-  function legend(items, ctx, total) {
+  function legend(items, ctx, total, options = {}) {
     if (!items.length) return "";
     return `<div class="janus-openui-legend">${items.map((item, index) => {
+      const value = formatPercent(item.value, total);
       const percent = total > 0 && typeof item.value === "number"
-        ? ` <span class="janus-openui-legend-percent">${Math.round((item.value / total) * 100)}%</span>`
+        ? ` <span class="janus-openui-legend-percent">${options.space ? value.replace("%", " %") : value}</span>`
         : "";
       return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
     }).join("")}</div>`;
@@ -70,13 +71,46 @@ const JanusOpenUI = (() => {
     return step * magnitude;
   }
 
+  // d3-style tick step and values, so the axes match the React charts.
+  function tickStep(start, stop, count) {
+    const step = Math.abs(stop - start) / Math.max(1, count);
+    const power = Math.floor(Math.log10(step));
+    const error = step / Math.pow(10, power);
+    const factor = error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1;
+    return Math.pow(10, power) * factor;
+  }
+
+  function tickValues(start, stop, count = 5) {
+    const step = tickStep(start, stop, count);
+    const first = Math.ceil(start / step) * step;
+    const last = Math.floor(stop / step) * step;
+    const values = [];
+    for (let value = first; value <= last + step / 2; value += step) {
+      values.push(Number(value.toFixed(10)));
+    }
+    return values;
+  }
+
+  function axisTicks(maxValue, count = 5) {
+    const max = Math.max(1, Number(maxValue) || 1);
+    const values = tickValues(0, max, count);
+    if (!values.length || values[0] !== 0) values.unshift(0);
+    return { max: values[values.length - 1] || max, values };
+  }
+
+  function formatPercent(value, total) {
+    if (!total || !Number.isFinite(value)) return "0.0%";
+    return `${(Math.max(0, value) / total * 100).toFixed(1)}%`;
+  }
+
   function chartHeight(value, fallback = 180) {
     const height = typeof value === "number" && Number.isFinite(value) ? value : fallback;
     return Math.max(120, Math.min(420, Math.round(height)));
   }
 
   function frame(props, fallbackHeight) {
-    const width = 320;
+    // The mount pass sets __width to the container width; without it, render at 320.
+    const width = Math.max(280, Math.min(2000, Number(props.__width) || 320));
     const height = chartHeight(props.height, fallbackHeight);
     const left = 42;
     const right = 12;
@@ -87,16 +121,13 @@ const JanusOpenUI = (() => {
     return { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline: top + plotHeight };
   }
 
-  function yAxis(chart, max, ctx) {
-    const ticks = 4;
-    let markup = "";
-    for (let index = 0; index <= ticks; index += 1) {
-      const value = (max * index) / ticks;
-      const y = chart.baseline - (index / ticks) * chart.plotHeight;
-      markup += `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`;
-      markup += `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
-    }
-    return markup;
+  function yAxis(chart, values, ctx) {
+    const max = values[values.length - 1] || 1;
+    return values.map((value, index) => {
+      const y = chart.baseline - (value / max) * chart.plotHeight;
+      return `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`
+        + `<text class="janus-openui-y-tick" x="${chart.left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${ctx.escape(ctx.formatNumber(value))}</text>`;
+    }).join("");
   }
 
   function axisLabels(chart, props, ctx) {
@@ -108,6 +139,18 @@ const JanusOpenUI = (() => {
       ? `<text class="janus-openui-axis-label" x="12" y="${center}" text-anchor="middle" transform="rotate(-90 12 ${center})">${ctx.escape(props.yLabel)}</text>`
       : "";
     return x + y;
+  }
+
+  function yLabel(props, ctx) {
+    return props.yLabel
+      ? `<div class="janus-openui-axis-label janus-openui-y-axis-label">${ctx.escape(props.yLabel)}</div>`
+      : "";
+  }
+
+  function xLabel(props, ctx) {
+    return props.xLabel
+      ? `<div class="janus-openui-axis-label janus-openui-x-axis-label">${ctx.escape(props.xLabel)}</div>`
+      : "";
   }
 
   function xTicks(chart, labels, positions, ctx) {
@@ -153,6 +196,58 @@ const JanusOpenUI = (() => {
     return form ? form.getAttribute("data-form-name") || undefined : undefined;
   }
 
+  // Optional host bridge for vault-relative image paths.
+  // Charts are drawn at a fixed viewBox. Re-render at the measured container width so the
+  // SVG keeps its height instead of scaling with the pane.
+  function responsiveChart(render) {
+    return {
+      render,
+      mount(container, props, ctx) {
+        const chart = container.matches && container.matches(".janus-openui-chart")
+          ? container
+          : container.querySelector(".janus-openui-chart");
+        if (!chart) return undefined;
+
+        let current = chart;
+        let lastWidth = 0;
+        let observer = null;
+
+        const draw = () => {
+          const width = Math.round(current.getBoundingClientRect().width);
+          if (!width || Math.abs(width - lastWidth) < 2) return;
+          lastWidth = width;
+
+          const holder = document.createElement("div");
+          holder.innerHTML = render({ ...props, __width: width }, ctx);
+          const next = holder.firstElementChild;
+          if (!next) return;
+
+          const previous = current;
+          previous.replaceWith(next);
+          current = next;
+
+          // Observe the chart itself: the mount container can be display:contents.
+          if (observer) {
+            observer.unobserve(previous);
+            observer.observe(next);
+          }
+        };
+
+        draw();
+        if (typeof ResizeObserver !== "function") return undefined;
+        observer = new ResizeObserver(draw);
+        observer.observe(current);
+        return () => observer.disconnect();
+      }
+    };
+  }
+
+  function resolveAsset(ctx, src) {
+    if (!src) return src;
+    const resolver = ctx && ctx.openui && ctx.openui.resolveAsset;
+    return typeof resolver === "function" ? resolver(src) : src;
+  }
+
   let nextId = 1;
   function uid(prefix = "janus-openui") {
     return `${prefix}-${nextId++}`;
@@ -169,16 +264,22 @@ const JanusOpenUI = (() => {
     legend,
     empty,
     niceMax,
+    axisTicks,
+    formatPercent,
     chartHeight,
     frame,
     yAxis,
     axisLabels,
+    xLabel,
+    yLabel,
     xTicks,
     polar,
     arcPath,
     iconGlyph,
     runtimeMissing,
     formName,
+    resolveAsset,
+    responsiveChart,
     uid
   };
 })();

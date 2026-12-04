@@ -106,6 +106,16 @@ includes that check. The testbench uses the same file for both the React and pac
 `examples/component-showcase.md` is the canonical showcase note. Copy it into the vault to
 inspect every component in Obsidian.
 
+## Testbench
+
+`npm run testbench` builds and serves a local page at <http://localhost:4173>. Pick any
+component and the page renders its generated fixture twice: the real `@openuidev/react-ui`
+component on the left, the pack on the right. The event panes show what each side did; the
+runtime toggle renders the pack without `ctx.openui` so you can see the inert markers. The
+sidebar shows a structural status per component, **Scan all** compares the whole vocabulary,
+and the differences panel lists text, controls, counts and images that differ. It is dev
+tooling and is not part of the pack.
+
 ## Native renderer coverage
 
 All 82 components from `@openuidev/react-ui` have native renderers. `pack.json` is the
@@ -118,16 +128,18 @@ group owns which component.
 
 Notes:
 
-- Text is escaped; `MarkDownRenderer` renders escaped paragraphs until the Janus Markdown
-  bridge exists.
-- Icons render a glyph for common names and a neutral dot placeholder otherwise.
+- Text is escaped; `MarkDownRenderer` uses `ctx.openui.markdown` when the host provides it and
+  falls back to escaped paragraphs.
+- Icons use `ctx.openui.icon` when available; otherwise they render a glyph for common names and
+  a neutral dot placeholder.
 - `LineChart` and `AreaChart` treat `natural` as `linear` until a spline is worth the code.
 - Negative bar values are clamped to zero.
 - Interactive components keep local UI live (tabs, accordion, carousel, modal, slider display,
   chips selection, editable cell typing). Actions, field values, defaults, validation and
-  submit call `ctx.openui`; until the plugin runtime provides it, those interactions are inert
-  and marked `data-openui-runtime="missing"`. The pack does not own state, actions, queries,
-  streaming or validation, and it no longer emits DOM events.
+  submit call `ctx.openui`; the Janus local runtime provides them now, and an older plugin
+  without the runtime leaves those interactions inert and marked `data-openui-runtime="missing"`.
+  The pack does not own state, actions, queries, streaming or validation, and it no longer emits
+  DOM events.
 
 ## Updating upstream
 

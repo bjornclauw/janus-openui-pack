@@ -1,0 +1,38 @@
+html[data-guide="true"] .pane-guide {
+  display: block;
+}
+
+.pane-guide {
+  display: none;
+  position: fixed;
+  inset: 16px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.pane-guide-frame {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed rgba(127, 109, 242, 0.28);
+}
+
+.pane-guide::before,
+.pane-guide::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.pane-guide::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dotted rgba(127, 109, 242, 0.35);
+}
+
+.pane-guide::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  border-top: 1px dotted rgba(127, 109, 242, 0.35);
+}

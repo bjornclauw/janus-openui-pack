@@ -1,7 +1,7 @@
 # OpenUI runtime contract v1
 
-Status: **frozen for pack consumption**, 2026-12-04. The plugin runtime implementation is still
-pending; this document and `contract/mock.mjs` are the pack's local reference.
+Status: **frozen for pack consumption**, 2026-12-04. The plugin runtime implements the local
+mode below; this document and `contract/mock.mjs` remain the pack's local reference.
 
 The full host checklist lives in the Janus repository at `docs/openui-runtime-contract.md`.
 This file is the pack-facing subset: what a renderer may call.
@@ -28,6 +28,24 @@ Until the plugin's host integrations land, the contract runs in local mode:
 
 This is a capability subset of the official OpenUI standard, not a Janus-specific dialect.
 The full component names and props remain official.
+
+### Host behavior in the current local runtime
+
+- `run` executes `@Set`, `@Reset`, `@OpenUrl` and local `Action([...])`; `@ToAssistant`,
+  `@Run`, queries, mutations and custom actions report unsupported.
+- `run` validates the named form before actions that leave the block. Pack-side primary-button
+  validation still applies and is the reliable check for local actions.
+- A field write (`setFieldValue`) updates the store without forcing a re-render. Validation
+  error changes re-render the block; controls should keep their own DOM value current and let
+  errors drive the re-render.
+- `beginForm`/`endForm` is captured for each child mount; the form component's own mount runs
+  outside that scope.
+- `getStateField` resolves both `$name` and `name` against declared state.
+- The plugin does not provide the optional host bridges yet. Keep the local fallbacks for
+  `markdown`, `icon`, `highlight` and `resolveAsset`.
+- A state or validation re-render replaces the block body and resets pack-local DOM state
+  (open tab, modal, local selection). Focus, text selection and scroll position are restored.
+  Put any state that must survive a re-render in `ctx.openui`.
 
 Not in this milestone, and not pack work:
 
@@ -114,7 +132,10 @@ interface FormValidationContextValue {
   may also call `formValidation.validateForm()` themselves, matching the React pack.
 - **`beginForm` / `endForm`** — synchronous scope around rendering a form's children. While
   inside, `getFormName()` and `formValidation` refer to that form. Always pair them with
-  `try/finally`.
+  `try/finally`. Janus records the active form with each child mount and re-enters the scope
+  while that child mounts; the form component's own mount runs outside its render scope, so use
+  its `name` prop (or call `beginForm` there). Capture the form name in event handlers that run
+  later.
 - **`getFieldValue` / `setFieldValue`** — form field store. The `componentType` is the
   component name (for example `"Chips"`). `shouldTriggerSaveCallback` defaults to `false`;
   set it when a user edit should be persisted.

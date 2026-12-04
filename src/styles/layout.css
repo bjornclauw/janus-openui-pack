@@ -100,7 +100,7 @@
 .janus-openui-inline-header p {
   margin-top: .15rem;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-inline-header h4 {
@@ -148,7 +148,7 @@
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
   padding: .3rem .6rem;
   cursor: pointer;
 }
@@ -254,7 +254,7 @@
   border-radius: 50%;
   background: var(--interactive-accent);
   color: var(--text-on-accent);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -288,7 +288,7 @@
 .janus-openui-step-details {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 /* Carousel */
@@ -402,4 +402,20 @@
 
 .janus-openui-modal-body {
   padding: 1rem;
+}
+
+.janus-openui-accordion-label {
+  font-size: 16px;
+}
+
+.janus-openui-tabs [role="tab"] {
+  font-size: 16px;
+}
+
+.janus-openui-step-title {
+  font-size: 16px;
+}
+
+.janus-openui-step-marker {
+  font-size: 16px;
 }

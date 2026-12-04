@@ -46,11 +46,40 @@
 .janus-openui-axis-label {
   fill: var(--text-muted);
   font-family: var(--font-interface);
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .janus-openui-axis-label {
-  font-size: 10px;
+  font-size: 12px;
+}
+
+.janus-openui-chart > .janus-openui-axis-label {
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 12px;
+}
+
+.janus-openui-single-stacked-track {
+  display: flex;
+  width: 100%;
+  height: 22px;
+  overflow: hidden;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+}
+
+.janus-openui-single-stacked-track > span {
+  display: block;
+  height: 100%;
+}
+
+.janus-openui-y-axis-label {
+  margin-bottom: 4px;
+}
+
+.janus-openui-x-axis-label {
+  margin-top: 4px;
+  text-align: center;
 }
 
 .janus-openui-y-tick {
@@ -70,7 +99,7 @@
   flex-wrap: wrap;
   gap: .35rem .75rem;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-legend-item {
@@ -92,24 +121,31 @@
 }
 
 .janus-openui-pie {
-  max-width: 12rem;
-  margin-inline: auto;
-}
-
-.janus-openui-pie-donut {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 1rem;
   max-width: none;
   margin-inline: 0;
 }
 
-.janus-openui-pie-donut > svg {
-  flex: 0 0 8rem;
-  width: 8rem;
+.janus-openui-pie > svg,
+.janus-openui-radar > svg,
+.janus-openui-radial > svg {
+  width: 300px;
+  max-width: 100%;
+  height: auto;
 }
 
-.janus-openui-pie-donut > .janus-openui-legend {
+.janus-openui-pie,
+.janus-openui-radar,
+.janus-openui-radial {
+  justify-items: center;
+  justify-content: center;
+}
+
+.janus-openui-pie > .janus-openui-legend {
   flex-direction: column;
   align-items: flex-start;
 }
@@ -134,7 +170,7 @@
 .janus-openui-empty {
   padding: .5rem 0;
   color: var(--text-muted);
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-area {
@@ -180,4 +216,9 @@
 
 .janus-openui-chart rect.janus-openui-stack-track {
   fill: var(--background-secondary);
+}
+
+.janus-openui-chart:not(.janus-openui-pie):not(.janus-openui-radar):not(.janus-openui-radial) .janus-openui-legend,
+.janus-openui-radar .janus-openui-legend {
+  font-size: 12px;
 }

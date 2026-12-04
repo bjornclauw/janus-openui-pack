@@ -71,12 +71,12 @@
 
 .janus-openui-button[data-size="extra-small"] {
   padding: .15rem .45rem;
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-button[data-size="small"] {
   padding: .3rem .65rem;
-  font-size: var(--font-smaller);
+  font-size: var(--font-ui-medium, 14px);
 }
 
 .janus-openui-button[data-size="large"] {
@@ -146,6 +146,11 @@
   font-size: 1.15em;
 }
 
+.janus-openui-icon-button,
+.janus-openui-icon-button[data-size] {
+  font-size: 13.3333px;
+}
+
 .janus-openui-icon-button .janus-openui-icon {
-  font-size: 1em;
+  font-size: 13.3333px;
 }

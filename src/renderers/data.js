@@ -12,8 +12,12 @@
   janus.openui.register("Icon", (props, ctx) => {
     const name = String(props.name ?? "");
     const glyph = J.iconGlyph(name);
+    const host = ctx.openui && typeof ctx.openui.icon === "function"
+      ? ctx.openui.icon(name, props.category ? String(props.category) : undefined)
+      : null;
+    const content = host != null && host !== "" ? host : glyph;
     const category = props.category ? ` data-category="${ctx.escape(props.category)}"` : "";
-    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${glyph}</span>`;
+    return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${content}</span>`;
   });
 
   janus.openui.register("Table", (props, ctx) => {
@@ -88,7 +92,7 @@
     const title = item.title != null ? String(item.title) : "";
     const subtitle = item.subtitle != null && item.subtitle !== "" ? `<span class="janus-openui-list-subtitle">${ctx.escape(item.subtitle)}</span>` : "";
     let action = "";
-    if (item.actionLabel != null && item.actionLabel !== "") {
+    if (item.action && item.actionLabel != null && item.actionLabel !== "") {
       action = `<span class="janus-openui-list-action">${ctx.escape(item.actionLabel)}</span>`;
     } else if (item.action) {
       action = `<span class="janus-openui-list-action" aria-hidden="true">›</span>`;
@@ -96,22 +100,49 @@
     return `${listIndicator(item, index, variant, ctx)}<div class="janus-openui-list-body"><span class="janus-openui-list-title">${ctx.escape(title)}</span>${subtitle}</div>${action}`;
   }
 
-  janus.openui.register("ListBlock", (props, ctx) => {
-    const variant = props.variant === "image" ? "image" : "number";
-    const size = props.size === "small" ? "small" : "default";
-    const items = J.records(props.items);
-    if (!items.length) return `<div class="janus-openui-empty">No data.</div>`;
-    const listTag = variant === "number" ? "ol" : "ul";
-    const lis = items.map((item, index) =>
-      `<li class="janus-openui-list-item">${listItemInner(item, index, variant, ctx)}</li>`
-    ).join("");
-    return `<${listTag} class="janus-openui-list" data-variant="${variant}" data-size="${ctx.escape(size)}">${lis}</${listTag}>`;
+  function attachListAction(container, items, ctx) {
+    const openui = ctx && ctx.openui;
+    if (!openui) return undefined;
+    const onClick = event => {
+      const target = event.target;
+      const li = target && target.closest ? target.closest("li[data-has-action]") : null;
+      if (!li || !container.contains(li)) return;
+      const index = Number(li.getAttribute("data-index"));
+      const item = items[index];
+      if (!item || !item.action) return;
+      openui.run(item.action, { userMessage: String(item.title ?? "List item") });
+    };
+    container.addEventListener("click", onClick);
+    return () => container.removeEventListener("click", onClick);
+  }
+
+  janus.openui.register("ListBlock", {
+    render(props, ctx) {
+      const variant = props.variant === "image" ? "image" : "number";
+      const size = props.size === "small" ? "small" : "default";
+      const items = J.records(props.items);
+      if (!items.length) return `<div class="janus-openui-empty">No data.</div>`;
+      const listTag = variant === "number" ? "ol" : "ul";
+      const hasAction = items.some(item => Boolean(item.action));
+      const lis = items.map((item, index) =>
+        `<li class="janus-openui-list-item" data-index="${index}"${item.action ? ' data-has-action="true"' : ""}>${listItemInner(item, index, variant, ctx)}</li>`
+      ).join("");
+      return `<${listTag} class="janus-openui-list" data-variant="${variant}" data-size="${ctx.escape(size)}"${hasAction ? J.runtimeMissing(ctx) : ""}>${lis}</${listTag}>`;
+    },
+    mount(container, props, ctx) {
+      return attachListAction(container, J.records(props.items), ctx);
+    }
   });
 
-  janus.openui.register("ListItem", (props, ctx) => {
-    const item = props && typeof props === "object" ? props : {};
-    const variant = item.image && typeof item.image === "object" ? "image" : "number";
-    return `<ul class="janus-openui-list" data-variant="${variant}" data-size="default"><li class="janus-openui-list-item">${listItemInner(item, 0, variant, ctx)}</li></ul>`;
+  janus.openui.register("ListItem", {
+    render(props, ctx) {
+      const item = props && typeof props === "object" ? props : {};
+      const variant = item.image && typeof item.image === "object" ? "image" : "number";
+      return `<ul class="janus-openui-list" data-variant="${variant}" data-size="default"${item.action ? J.runtimeMissing(ctx) : ""}><li class="janus-openui-list-item" data-index="0"${item.action ? ' data-has-action="true"' : ""}>${listItemInner(item, 0, variant, ctx)}</li></ul>`;
+    },
+    mount(container, props, ctx) {
+      return attachListAction(container, [props], ctx);
+    }
   });
 
   function editableCell(column, value, rowId, ctx) {
@@ -140,8 +171,14 @@
         ? props.columns.filter(column => column && typeof column === "object")
         : [];
       if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
-      const rows = Array.isArray(props.data)
-        ? props.data.filter(row => row && typeof row === "object")
+      const openui = ctx && ctx.openui;
+      const tableName = String(props.name ?? "");
+      const stored = openui && typeof openui.getFieldValue === "function"
+        ? openui.getFieldValue(tableName, tableName)
+        : undefined;
+      const source = Array.isArray(stored) ? stored : props.data;
+      const rows = Array.isArray(source)
+        ? source.filter(row => row && typeof row === "object")
         : [];
       const head = columns.map(column =>
         `<th scope="col">${ctx.escape(column.header ?? column.key ?? "")}</th>`
@@ -154,7 +191,7 @@
         ).join("");
         return `<tr>${cells}</tr>`;
       }).join("");
-      const name = props.name ? ` data-name="${ctx.escape(props.name)}"` : "";
+      const name = tableName ? ` data-name="${ctx.escape(tableName)}"` : "";
       return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}${J.runtimeMissing(ctx)}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     },
     mount(container, props, ctx) {
@@ -164,14 +201,17 @@
       const columns = Array.isArray(props.columns)
         ? props.columns.filter(column => column && typeof column === "object")
         : [];
-      const rows = (Array.isArray(props.data) ? props.data : [])
+      const tableName = String(props.name ?? "");
+      const stored = typeof openui.getFieldValue === "function"
+        ? openui.getFieldValue(tableName, tableName)
+        : undefined;
+      const source = Array.isArray(stored) ? stored : props.data;
+      const rows = (Array.isArray(source) ? source : [])
         .filter(row => row && typeof row === "object")
         .map(row => ({
           id: String(row.id ?? ""),
           values: Array.isArray(row.values) ? [...row.values] : []
         }));
-      const tableName = String(props.name ?? "");
-      const formName = J.formName(container);
 
       function onChange(event) {
         const field = event.target && event.target.closest
@@ -184,7 +224,7 @@
         if (!row || index < 0) return;
 
         row.values[index] = field.value;
-        openui.setFieldValue(formName, "EditableTable", tableName, rows, true);
+        openui.setFieldValue(tableName, "EditableTable", tableName, rows, true);
       }
 
       container.addEventListener("change", onChange);

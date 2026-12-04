@@ -147,7 +147,8 @@ test("every free-text prop reaches the rendered output", () => {
 
     for (const key of freeTextKeys(schema)) {
       // A group's defaultValue only marks a matching item, so a sentinel cannot be rendered.
-      if (!(key in props) || key === "defaultValue") continue;
+      // ListItem.actionLabel only renders when the item also has an action, matching React.
+      if (!(key in props) || key === "defaultValue" || key === "actionLabel") continue;
 
       const sentinel = "Zq7x";
       const markup = renderIsolated(name, {

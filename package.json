@@ -11,7 +11,9 @@
     "fixtures": "node scripts/generate-fixtures.mjs",
     "fixtures:check": "node scripts/generate-fixtures.mjs --check",
     "preview": "node scripts/preview.mjs",
-    "test": "node --test test/pack.test.mjs test/mount.test.mjs test/contract.test.mjs test/coverage.test.mjs test/fixtures.test.mjs",
+    "testbench": "node workbench/server.mjs",
+    "testbench:build": "node workbench/build.mjs",
+    "test": "node --test test/pack.test.mjs test/mount.test.mjs test/contract.test.mjs test/coverage.test.mjs test/fixtures.test.mjs test/compare.test.mjs",
     "test:contract": "node --test test/contract.test.mjs",
     "test:coverage": "node --test test/coverage.test.mjs",
     "test:fixtures": "node --test test/fixtures.test.mjs",
@@ -19,8 +21,12 @@
   },
   "devDependencies": {
     "@openuidev/lang-core": "1.2.1",
+    "@openuidev/react-lang": "1.2.1",
     "@openuidev/react-ui": "0.20.3",
-    "jsdom": "^29.1.1"
+    "esbuild": "0.25.12",
+    "jsdom": "^29.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "engines": {
     "node": ">=20"

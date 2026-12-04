@@ -25,7 +25,13 @@ export const DATA_ONLY = new Set([
   "SwitchItem",
   "TabItem",
   "AccordionItem",
-  "StepsItem"
+  "StepsItem",
+  "ListItem",
+  "SnippetCardItem",
+  "OverviewCardItem",
+  "ContextCardItem",
+  "CompositeCardItem",
+  "VisualCardItem"
 ]);
 
 function title(key) {
@@ -100,7 +106,7 @@ function valueFor(manifest, component, key, spec, depth) {
 
   if (spec.type === "string") return stringValue(component, key, spec);
   if (spec.type === "number") return String(numberValue(key, spec));
-  if (spec.type === "boolean") return component === "Modal" && key === "open" ? "false" : "true";
+  if (spec.type === "boolean") return "true";
   if (spec.type === "array") return arrayFor(manifest, component, key, spec.items, depth);
   if (spec.type === "object") return objectFor(manifest, component, spec, depth);
   return JSON.stringify("Sample");
@@ -114,7 +120,7 @@ function arrayFor(manifest, component, key, items, depth) {
   if (items.$ref) {
     const name = refName(items);
     if (name === "ActionExpression") return "[]";
-    return `[${nodeFor(manifest, name, depth + 1)}]`;
+    return `[${nodeFor(manifest, name, depth + 1, { component, key })}]`;
   }
 
   if (items.anyOf || items.oneOf) {
@@ -129,6 +135,7 @@ function arrayFor(manifest, component, key, items, depth) {
 
   const types = Array.isArray(items.type) ? items.type : [items.type];
   if (types.includes("string") || types.includes("number")) {
+    if (key === "labels" && component === "RadarChart") return '["Speed", "Quality", "Cost", "Risk"]';
     if (key === "labels") return '["Mon", "Tue"]';
     if (key === "tags") return '["Open", "Planned"]';
     if (component === "Slider" && (key === "value" || key === "defaultValue")) return "[12]";
@@ -153,7 +160,7 @@ function objectFor(manifest, component, spec, depth) {
   return parts.length ? `{ ${parts.join(", ")} }` : "{}";
 }
 
-function nodeFor(manifest, name, depth) {
+function nodeFor(manifest, name, depth, hint = null) {
   const component = manifest.components[name];
   if (!component || depth > 4) return `TextContent(${JSON.stringify("Sample text")})`;
 
@@ -167,6 +174,12 @@ function nodeFor(manifest, name, depth) {
     } else {
       args.push("null");
     }
+  }
+
+  // A radar needs one value per axis; the generic series generator makes two.
+  if (name === "Series" && hint && hint.component === "RadarChart") {
+    const index = Object.keys(props).indexOf("values");
+    if (index >= 0) args[index] = "[12, 10, 8, 6]";
   }
 
   while (args.length && args[args.length - 1] === "null") args.pop();

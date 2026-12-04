@@ -21,6 +21,7 @@ contract change, the manifest format, prompt integration or runtime behaviour.
 - `scripts/generate-fixtures.mjs` — generates `workbench/fixtures.json`, one example program
   per component. Run `npm run fixtures`.
 - `workbench/fixtures.json` — generated testbench programs. Do not edit by hand.
+- `workbench/` — local React/pack comparison page. Run `npm run testbench`.
 
 ## Renderer contract
 
@@ -41,13 +42,11 @@ janus.openui.register("Tabs", {
 - `ctx.formatNumber(value)` — compact number formatting.
 - `ctx.renderChildren(value)` — render one child, an array of children, or a primitive.
 - `ctx.config` — the block config object.
-- `ctx.janus` — the Janus widget API, available in `mount` only. Do not use it for ordinary
-  component behaviour; host access belongs to the runtime.
 - `ctx.openui` — frozen v1 runtime contract in
   [`contract/openui-runtime-v1.md`](contract/openui-runtime-v1.md): `run(action)`, state
   fields, form fields, validation, streaming/loading flags and optional host bridges. The
-  plugin runtime is not implemented yet; contract interactions are inert without it and there
-  is no DOM-event fallback.
+  Janus local runtime provides these; an older plugin without it leaves contract interactions
+  inert and there is no DOM-event fallback.
 
 `mount` runs after the markup is inserted. Query descendants from `container`, attach
 listeners, and return a cleanup function. Never query the whole document.
@@ -113,7 +112,7 @@ state, it needs the contract and the plugin runtime.
 - Tabs, accordion, modal, carousel, slider display, chips selection and editable cell typing
   stay local and keep working without the runtime.
 - A form submit always calls `preventDefault()`, runtime or not, so the note cannot navigate.
-- Do not invent persistence, network calls or Janus API calls beyond `ctx.janus` existence.
+- Do not invent persistence, network calls or Janus API calls. Host access belongs to `ctx.openui`.
 - A button click must not reload the note or navigate away.
 
 ## Checking work

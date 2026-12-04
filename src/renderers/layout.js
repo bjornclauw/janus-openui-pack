@@ -163,10 +163,7 @@
         `<div class="janus-openui-carousel-slide">${ctx.renderChildren(slide)}</div>`
       ).join("");
       return `<div class="janus-openui-carousel" data-variant="${ctx.escape(variant)}">` +
-        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div>` +
-        `<div class="janus-openui-carousel-controls">` +
-        `<button type="button" data-carousel-prev="true" aria-label="Previous slide">‹</button>` +
-        `<button type="button" data-carousel-next="true" aria-label="Next slide">›</button></div></div>`;
+        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div></div>`;
     },
     mount(container, props, ctx) {
       const track = container.querySelector(".janus-openui-carousel-track");
@@ -197,21 +194,35 @@
     render(props, ctx) {
       const size = props.size === "sm" || props.size === "lg" ? props.size : "md";
       const title = props.title ?? "";
-      return `<dialog class="janus-openui-modal" data-size="${ctx.escape(size)}" aria-label="${ctx.escape(title)}"${props.open === true ? " open" : ""}>` +
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("open", props.open)
+        : null;
+      const isOpen = field
+        ? field.value === true || field.value === "true"
+        : props.open === true;
+      return `<dialog class="janus-openui-modal" data-size="${ctx.escape(size)}" aria-label="${ctx.escape(title)}"${isOpen ? " open" : ""}${J.runtimeMissing(ctx)}>` +
         `<div class="janus-openui-modal-header"><h3 class="janus-openui-modal-title">${ctx.escape(title)}</h3>` +
-        `<button type="button" data-modal-close="true" aria-label="Close">×</button></div>` +
+        `<button type="button" data-modal-close="true" aria-label="Close"><span aria-hidden="true">×</span></button></div>` +
         `<div class="janus-openui-modal-body">${ctx.renderChildren(props.children)}</div></dialog>`;
     },
     mount(container, props, ctx) {
       const dialog = container.tagName === "DIALOG" ? container : container.querySelector("dialog");
       if (!dialog) return () => {};
+      const openui = ctx && ctx.openui;
+      const field = openui && typeof openui.getStateField === "function"
+        ? openui.getStateField("open", props.open)
+        : null;
+      const isOpen = field
+        ? field.value === true || field.value === "true"
+        : props.open === true;
       let isModal = false;
       try {
         isModal = typeof dialog.matches === "function" && dialog.matches(":modal");
       } catch (error) {
         // Older DOM implementations do not know :modal; treat it as inline.
       }
-      if (props.open === true && typeof dialog.showModal === "function" && !isModal) {
+      if (isOpen && typeof dialog.showModal === "function" && !isModal) {
         const wasOpen = dialog.hasAttribute("open");
         // The static markup carries `open` so previews stay visible. Remove it
         // before showModal(), otherwise the dialog is already open and cannot
@@ -224,12 +235,19 @@
         }
       }
       const closeButton = dialog.querySelector("[data-modal-close]");
-      function onClose() {
+      const close = () => {
+        if (field) field.setValue(false);
         if (dialog.open) dialog.close();
-      }
-      if (closeButton) closeButton.addEventListener("click", onClose);
+        else dialog.removeAttribute("open");
+      };
+      const onDialogClose = () => {
+        if (field && field.value !== false) field.setValue(false);
+      };
+      if (closeButton) closeButton.addEventListener("click", close);
+      dialog.addEventListener("close", onDialogClose);
       return () => {
-        if (closeButton) closeButton.removeEventListener("click", onClose);
+        if (closeButton) closeButton.removeEventListener("click", close);
+        dialog.removeEventListener("close", onDialogClose);
         if (dialog.open) dialog.close();
       };
     }

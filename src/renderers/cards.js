@@ -103,6 +103,24 @@
     return typeof props.id === "string" && props.id !== "" ? ` data-id="${ctx.escape(props.id)}"` : "";
   }
 
+  function attachBlockAction(container, props, ctx) {
+    const openui = ctx && ctx.openui;
+    if (!openui || !props.action) return undefined;
+    const target = container.matches && container.matches("[data-clickable]")
+      ? container
+      : container.querySelector("[data-clickable]");
+    if (!target) return undefined;
+    const onClick = event => {
+      const origin = event.target;
+      if (origin && origin.closest && origin.closest("button, a, input, textarea, select")) return;
+      const item = origin && origin.closest ? origin.closest("[data-id]") : null;
+      const label = item ? item.getAttribute("data-id") : "Card";
+      openui.run(props.action, { userMessage: String(label || "Card") });
+    };
+    target.addEventListener("click", onClick);
+    return () => target.removeEventListener("click", onClick);
+  }
+
   janus.openui.register("SnippetCardItem", (props, ctx) => {
     const rhs = props.rhs != null
       ? `<div class="janus-openui-snippet-rhs">${ctx.renderChildren(props.rhs)}</div>`
@@ -110,10 +128,15 @@
     return `<article class="janus-openui-snippet-card"${idAttr(props, ctx)}><div class="janus-openui-snippet-lhs">${ctx.renderChildren(props.lhs)}</div>${rhs}</article>`;
   });
 
-  janus.openui.register("SnippetCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-snippet-block" data-layout="grid"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("SnippetCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-snippet-block" data-layout="grid"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("OverviewCardItem", (props, ctx) => {
@@ -123,11 +146,16 @@
     return `<article class="janus-openui-overview-card"${idAttr(props, ctx)}><div class="janus-openui-overview-top">${ctx.renderChildren(props.top)}</div>${bottom}</article>`;
   });
 
-  janus.openui.register("OverviewCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-overview-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("OverviewCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-overview-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("ContextCardItem", (props, ctx) => {
@@ -137,18 +165,24 @@
     const body = props.body != null && props.body !== ""
       ? `<p class="janus-openui-context-body">${ctx.escape(props.body)}</p>`
       : "";
-    const bg = typeof props.bgImageSrc === "string" && props.bgImageSrc !== ""
-      ? `<img class="janus-openui-context-bg" src="${ctx.escape(props.bgImageSrc)}" alt="${ctx.escape(props.bgImageAlt != null ? props.bgImageAlt : "")}" loading="lazy" aria-hidden="true">`
+    const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
+    const bg = bgSrc
+      ? ` data-bg-image="true" style="background-image:url('${ctx.escape(bgSrc)}')"${props.bgImageAlt ? ` aria-label="${ctx.escape(props.bgImageAlt)}"` : ""}`
       : "";
     const tint = props.bgColor === "gray" ? ` data-bg="gray"` : "";
-    return `<article class="janus-openui-context-card"${idAttr(props, ctx)}${tint}>${bg}<div class="janus-openui-context-title">${title}</div>${body}</article>`;
+    return `<article class="janus-openui-context-card"${idAttr(props, ctx)}${tint}${bg}><div class="janus-openui-context-title">${title}</div>${body}</article>`;
   });
 
-  janus.openui.register("ContextCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-context-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("ContextCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-context-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("CompositeCardItem", (props, ctx) => {
@@ -172,27 +206,38 @@
     return `<article class="janus-openui-composite-card"${idAttr(props, ctx)}>${header}${body}${footer}</article>`;
   });
 
-  janus.openui.register("CompositeCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-composite-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("CompositeCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-composite-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 
   janus.openui.register("VisualCardItem", (props, ctx) => {
-    const bg = typeof props.bgImageSrc === "string" && props.bgImageSrc !== ""
-      ? `<img class="janus-openui-visual-bg" src="${ctx.escape(props.bgImageSrc)}" alt="${ctx.escape(props.bgImageAlt != null ? props.bgImageAlt : "")}" loading="lazy">`
+    const bgSrc = typeof props.bgImageSrc === "string" && props.bgImageSrc !== "" ? J.resolveAsset(ctx, props.bgImageSrc) : "";
+    const bg = bgSrc
+      ? ` data-bg-image="true" style="background-image:url('${ctx.escape(bgSrc)}')"${props.bgImageAlt ? ` aria-label="${ctx.escape(props.bgImageAlt)}"` : ""}`
       : "";
     const tag = props.tag != null
       ? `<div class="janus-openui-visual-tag">${ctx.renderChildren(props.tag)}</div>`
       : "";
-    return `<article class="janus-openui-visual-card"${idAttr(props, ctx)}>${bg}<div class="janus-openui-visual-top">${tag}</div><div class="janus-openui-visual-panel">${ctx.renderChildren(props.body)}</div></article>`;
+    return `<article class="janus-openui-visual-card"${idAttr(props, ctx)}${bg}><div class="janus-openui-visual-top">${tag}</div><div class="janus-openui-visual-panel">${ctx.renderChildren(props.body)}</div></article>`;
   });
 
-  janus.openui.register("VisualCardBlock", (props, ctx) => {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const layout = props.layout === "carousel" ? "carousel" : "grid";
-    const clickable = props.action ? ` data-clickable="true"` : "";
-    return `<div class="janus-openui-visual-block" data-layout="${layout}"${clickable}>${ctx.renderChildren(items)}</div>`;
+  janus.openui.register("VisualCardBlock", {
+    render(props, ctx) {
+      const items = Array.isArray(props.items) ? props.items : [];
+      const layout = props.layout === "carousel" ? "carousel" : "grid";
+      const clickable = props.action ? ` data-clickable="true"` : "";
+      return `<div class="janus-openui-visual-block" data-layout="${layout}"${clickable}${props.action ? J.runtimeMissing(ctx) : ""}>${ctx.renderChildren(items)}</div>`;
+    },
+    mount(container, props, ctx) {
+      return attachBlockAction(container, props, ctx);
+    }
   });
 })();
