@@ -2,6 +2,11 @@
 
 Goal: every component in `pack.json` has a native Janus renderer. No React ships.
 
+A renderer task usually does not need the Janus plugin source or the Obsidian API. Use
+`pack.json` for exact props, the upstream `@openuidev/react-ui` source in `node_modules` for
+behaviour, and `npm run preview` to render a program. Switch to `obsidian-janus` only for a
+contract change, the manifest format, prompt integration or runtime behaviour.
+
 ## Repository map
 
 - `src/renderers/shared.js` — shared helpers only. Do not edit.
@@ -10,8 +15,12 @@ Goal: every component in `pack.json` has a native Janus renderer. No React ships
 - `scripts/build-pack.mjs` — concatenates the sources into `render.js` and `style.css`,
   scans registrations and regenerates `pack.json`. Do not edit.
 - `render.js`, `style.css`, `pack.json` — generated. Do not edit.
-- `test/` — integration tests. Do not edit.
+- `test/` — integration and coverage tests. Do not weaken them to make a renderer pass; add
+  a case instead.
 - `scripts/preview.mjs` — render a program against the source modules.
+- `scripts/generate-fixtures.mjs` — generates `workbench/fixtures.json`, one example program
+  per component. Run `npm run fixtures`.
+- `workbench/fixtures.json` — generated testbench programs. Do not edit by hand.
 
 ## Renderer contract
 
@@ -37,7 +46,8 @@ janus.openui.register("Tabs", {
 - `ctx.openui` — frozen v1 runtime contract in
   [`contract/openui-runtime-v1.md`](contract/openui-runtime-v1.md): `run(action)`, state
   fields, form fields, validation, streaming/loading flags and optional host bridges. The
-  plugin runtime is not implemented yet; feature-detect and keep the DOM-event fallback.
+  plugin runtime is not implemented yet; contract interactions are inert without it and there
+  is no DOM-event fallback.
 
 `mount` runs after the markup is inserted. Query descendants from `container`, attach
 listeners, and return a cleanup function. Never query the whole document.
@@ -54,8 +64,8 @@ listeners, and return a cleanup function. Never query the whole document.
   being ported; it regenerates shared generated files.
 - Text components escape their input. Markdown rendering is a later Janus bridge, so
   `MarkDownRenderer` may render escaped paragraphs for now.
-- Interactive components get local UI behaviour only. There is no OpenUI action, state or
-  Query/Mutation runtime yet.
+- Interactive components get local UI behaviour plus `ctx.openui` calls. Never add a state
+  store or action executor of your own.
 
 ## Runtime boundary
 
@@ -64,15 +74,16 @@ validation — lives in the **Janus plugin**, not in this repository. This pack 
 handles local UI.
 
 The pack-facing contract v1 is frozen in `contract/openui-runtime-v1.md`. Use
-`contract/mock.mjs` in tests; it implements the same interface without the plugin.
+`contract/mock.mjs` in tests; it implements the same interface without the plugin. Its usage
+example lives in the contract's Testing section.
 
 Do not add React hooks, a state store, query transport or assistant integration here. The
 React pack consumes those capabilities through `@openuidev/react-lang` hooks; we mirror the
 capabilities in the native `ctx.openui` contract, not the hook code.
 
-The current DOM events are the temporary bridge. When the runtime lands, renderers call
-`ctx.openui.run(action)`, `ctx.openui.getFieldValue(...)` and similar methods instead of
-inventing their own state.
+Contract interactions call `ctx.openui` only: `run`, `setFieldValue`, `setDefaultValue`,
+`formValidation`, `beginForm`/`endForm`. Without `ctx.openui` they are inert and the
+component root carries `data-openui-runtime="missing"`. There is no DOM-event fallback.
 
 ### Extending the contract
 
@@ -92,11 +103,16 @@ state, it needs the contract and the plugin runtime.
 
 ## Interactive boundary
 
-- Buttons and form controls may update local DOM state and dispatch DOM events:
-  - `janus-openui-action` with `{ component, props }` for buttons.
-  - `janus-openui-change` with `{ component, value, props }` for inputs.
-  - `janus-openui-submit` with `{ form, values }` for forms.
-- Tabs, accordion, modal, carousel and editable tables may use local listeners and cleanup.
+- Contract interactions call `ctx.openui` only and are skipped when it is absent:
+  - buttons and card actions call `run(action, { userMessage, formName })`;
+  - chips, option cards, sliders, groups and editable tables call `setFieldValue(...)`;
+  - authored defaults call `setDefaultValue(...)`;
+  - forms call `beginForm`/`endForm` around their fields and `validateForm()` on submit.
+- Without `ctx.openui`, mark the component root with `data-openui-runtime="missing"`.
+  Do not dispatch `janus-openui-action`, `janus-openui-change` or `janus-openui-submit`.
+- Tabs, accordion, modal, carousel, slider display, chips selection and editable cell typing
+  stay local and keep working without the runtime.
+- A form submit always calls `preventDefault()`, runtime or not, so the note cannot navigate.
 - Do not invent persistence, network calls or Janus API calls beyond `ctx.janus` existence.
 - A button click must not reload the note or navigate away.
 
@@ -106,6 +122,7 @@ state, it needs the contract and the plugin runtime.
 node --check src/renderers/<group>.js
 node scripts/preview.mjs --group <group>.js --file sample.txt
 npm run test:coverage
+npm run fixtures:check
 ```
 
 The coverage tests derive one fixture per component from `examples/component-showcase.md`.
@@ -113,9 +130,10 @@ Every component must appear there with realistic props; a new component without 
 block fails `npm run test:coverage`.
 
 Add `--group` for every group the sample needs, for example
-`--group forms.js --group buttons.js`. The preview loads `shared.js` plus the named groups.
-It parses the program against the full manifest and prints the rendered markup. On Windows,
-put the program in a file and pass `--file` to avoid shell quote stripping.
+`--group forms.js --group buttons.js`. The preview loads `shared.js` plus the named groups,
+renders through `contract/mock.mjs` (so contract controls are not marked missing), parses the
+program against the full manifest and prints the rendered markup. On Windows, put the program
+in a file and pass `--file` to avoid shell quote stripping.
 
 ## Reference
 

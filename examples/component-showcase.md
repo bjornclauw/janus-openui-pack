@@ -1,6 +1,6 @@
 # Janus OpenUI component showcase
 
-This note exercises every component in the official `openui-official` pack. Each block is a normal `@openui` janus block; edit it and the note rerenders. Interactive controls work locally. The OpenUI runtime — state, actions, queries, streaming and validation — will live in the Janus plugin; the pack stays renderer-only.
+This note exercises every component in the official `openui-official` pack. Each block is a normal `@openui` janus block; edit it and the note rerenders. Local interactions (tabs, accordion, carousel, modal, slider display, chips selection, editable cell typing) work. Actions, field values, defaults, validation and submit call the Janus runtime; without it they are inert. The OpenUI runtime — state, actions, queries, streaming and validation — lives in the Janus plugin; the pack stays renderer-only.
 
 > [!info] Pack
 > Install `openui-official` under `Janus/openui/packs/openui-official`. The old `janus-test` pack must not be installed at the same time because component names are globally unique.
@@ -98,7 +98,7 @@ root = Stack([
     ])
   ]),
   Card([
-    CardHeader("EditableTable", "Native inputs; changes emit a local event."),
+    CardHeader("EditableTable", "Native inputs; edits stay local until the runtime saves them."),
     EditableTable("roster", [
       { type: "text", key: "name", header: "Name" },
       { type: "select", key: "role", header: "Role", options: [{ value: "eng", label: "Engineering" }, { value: "design", label: "Design" }] }
@@ -186,7 +186,7 @@ root = Stack([
       IconButton("Refresh", Icon("clock", "time"), null, "secondary", "medium", "circle"),
       IconButton("Star", Icon("star", "shapes"), null, "primary", "medium", "square")
     ], "row"),
-    TextContent("Buttons emit a local janus-openui-action event; actions are not wired yet.")
+    TextContent("Buttons call ctx.openui when the plugin runtime provides it; otherwise they are inert.")
   ])
 ])
 ```
@@ -235,6 +235,6 @@ root = Stack([
 ## Notes
 
 - Change the modal's second argument from `false` to `true` to open it on render. A ready-to-open version is in `Janus OpenUI modal demo.md`.
-- Tabs, accordion, carousel, chips, option cards, the slider and the editable table are interactive; their changes stay local.
+- Tabs, accordion, carousel, chips, option cards, the slider display and editable cell typing stay local. Save and submit need the plugin runtime; without it they are inert and marked `data-openui-runtime="missing"`.
 - `Slice` and the other data containers (`Series`, `ScatterSeries`, `Point`, `Col`, `TabItem`, `AccordionItem`, `StepsItem`, `SelectItem`, `CheckBoxItem`, `RadioItem`, `SwitchItem`, `ChipItem`, `OptionCard`) are building blocks for parent components.
 - The image URLs are placeholders; replace them with images you want to keep.

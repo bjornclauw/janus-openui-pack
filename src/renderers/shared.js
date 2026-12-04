@@ -140,6 +140,19 @@ const JanusOpenUI = (() => {
     return ICON_GLYPHS[name] || "";
   }
 
+  // Contract interactions are inert without the runtime. Mark the component root so the
+  // absence is visible in the DOM instead of silently doing nothing.
+  function runtimeMissing(ctx) {
+    return ctx && ctx.openui ? "" : ' data-openui-runtime="missing"';
+  }
+
+  // The name of the form that contains this element, if any.
+  function formName(root) {
+    if (!root || typeof root.closest !== "function") return undefined;
+    const form = root.closest("form.janus-openui-form");
+    return form ? form.getAttribute("data-form-name") || undefined : undefined;
+  }
+
   let nextId = 1;
   function uid(prefix = "janus-openui") {
     return `${prefix}-${nextId++}`;
@@ -164,6 +177,8 @@ const JanusOpenUI = (() => {
     polar,
     arcPath,
     iconGlyph,
+    runtimeMissing,
+    formName,
     uid
   };
 })();

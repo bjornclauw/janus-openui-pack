@@ -2,20 +2,30 @@
 (function () {
   const J = JanusOpenUI;
 
-  function fire(target, component, props) {
-    target.dispatchEvent(new CustomEvent("janus-openui-action", {
-      bubbles: true,
-      detail: { component, props }
-    }));
-  }
-
-  function attachClick(container, selector, component, props) {
+  // Buttons only talk to the runtime. Without ctx.openui they are inert, and the render
+  // marks the button with data-openui-runtime="missing"; there is no DOM-event fallback.
+  function attachClick(container, selector, component, props, ctx) {
     if (!container || typeof container.querySelectorAll !== "function") return () => {};
+    const openui = ctx && ctx.openui;
     const buttons = Array.from(container.querySelectorAll(selector));
     const cleanups = buttons.map(button => {
       const onClick = event => {
         event.preventDefault();
-        fire(button, component, props);
+        if (!openui) return;
+
+        const form = button.closest ? button.closest("form.janus-openui-form") : null;
+        const formName = form ? form.getAttribute("data-form-name") || undefined : undefined;
+        const label = component === "IconButton" ? props.name : props.label;
+
+        // Match the React pack: primary form buttons validate the form first.
+        if (component === "Button" && form && (props.variant || "primary") === "primary") {
+          const validation = openui.formValidation;
+          if (validation && typeof validation.validateForm === "function" && !validation.validateForm()) {
+            return;
+          }
+        }
+
+        openui.run(props.action, { userMessage: String(label ?? ""), formName });
       };
       button.addEventListener("click", onClick);
       return () => button.removeEventListener("click", onClick);
@@ -41,10 +51,10 @@
       const variant = props.variant || "primary";
       const type = props.type || "normal";
       const size = props.size || "medium";
-      return `<button type="button" class="janus-openui-button" data-variant="${ctx.escape(variant)}" data-type="${ctx.escape(type)}" data-tone="${ctx.escape(type)}" data-size="${ctx.escape(size)}">${ctx.escape(props.label ?? "")}</button>`;
+      return `<button type="button" class="janus-openui-button" data-variant="${ctx.escape(variant)}" data-type="${ctx.escape(type)}" data-tone="${ctx.escape(type)}" data-size="${ctx.escape(size)}"${J.runtimeMissing(ctx)}>${ctx.escape(props.label ?? "")}</button>`;
     },
-    mount(container, props) {
-      return attachClick(container, ".janus-openui-button", "Button", props);
+    mount(container, props, ctx) {
+      return attachClick(container, ".janus-openui-button", "Button", props, ctx);
     }
   });
 
@@ -59,10 +69,10 @@
       const size = props.size || "medium";
       const shape = props.shape || "square";
       const label = props.name ?? "";
-      return `<button type="button" class="janus-openui-icon-button" data-variant="${ctx.escape(variant)}" data-size="${ctx.escape(size)}" data-shape="${ctx.escape(shape)}" aria-label="${ctx.escape(label)}" title="${ctx.escape(label)}">${renderIcon(props.icon, ctx)}</button>`;
+      return `<button type="button" class="janus-openui-icon-button" data-variant="${ctx.escape(variant)}" data-size="${ctx.escape(size)}" data-shape="${ctx.escape(shape)}" aria-label="${ctx.escape(label)}" title="${ctx.escape(label)}"${J.runtimeMissing(ctx)}>${renderIcon(props.icon, ctx)}</button>`;
     },
-    mount(container, props) {
-      return attachClick(container, ".janus-openui-icon-button", "IconButton", props);
+    mount(container, props, ctx) {
+      return attachClick(container, ".janus-openui-icon-button", "IconButton", props, ctx);
     }
   });
 })();

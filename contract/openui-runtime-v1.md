@@ -8,7 +8,8 @@ This file is the pack-facing subset: what a renderer may call.
 
 ## Rules
 
-- `ctx.openui` is optional. Feature-detect it and keep the current DOM-event fallback.
+- `ctx.openui` is optional. Without it, contract interactions are inert and the component
+  root carries `data-openui-runtime="missing"`. There is no DOM-event fallback.
 - Do not implement state, actions, queries, streaming or validation in the pack.
 - Do not import the Janus plugin or Obsidian from this repository.
 - Use `contract/mock.mjs` in tests.
@@ -127,19 +128,24 @@ interface FormValidationContextValue {
 
 ## Compatibility
 
+Packs call v1 only. The DOM-event bridge was removed on 2026-12-04 by the Janus decision
+`docs/decisions/2026-12-04-openui-no-dom-fallback.md`. An older plugin gets inert controls,
+not events. This was an in-place v1 amendment and did not bump `version`, because no host had
+shipped the fallback.
+
 ```js
-if (ctx.openui?.version === 1) {
-  ctx.openui.run(action, { userMessage: props.label });
-} else {
-  container.dispatchEvent(new CustomEvent("janus-openui-action", {
-    bubbles: true,
-    detail: { component: "Button", props }
-  }));
+const openui = ctx.openui;
+if (!openui) {
+  // Rendering already marked the component root with data-openui-runtime="missing".
+  return;
 }
+openui.run(action, { userMessage: props.label });
 ```
 
-The DOM events remain the bridge for older plugins and for packs that never adopt the
-contract. Do not remove the fallback until the minimum supported Janus version provides v1.
+A component without `ctx.openui` must still render normally and keep local interaction
+(tabs, accordion, carousel, modal, slider display, chips selection, editable cell typing).
+Only contract interactions go quiet. Do not reintroduce `janus-openui-action`,
+`janus-openui-change` or `janus-openui-submit`.
 
 ## Component mapping
 
@@ -160,6 +166,20 @@ contract. Do not remove the fallback until the minimum supported Janus version p
 
 Local-only behaviour (tabs, accordion, carousel, chips selection, modal close, slider display,
 editable-table cell changes) stays in `mount` and needs no contract method.
+
+## Adoption order
+
+1. `Button`, `IconButton` and card-block actions — `run`, `isStreaming`, form validation.
+2. `Callout` and `Modal` — `getStateField`.
+3. `Form`, `FormControl` and the input controls — form scope, field values, defaults and
+   validation.
+4. `EditableTable` — field values and save action.
+5. Optional host bridges — Markdown, icons, code highlighting and vault assets.
+6. Pack-side fidelity — chart tooltips/axes/animations, table sorting/row actions and
+   control keyboard/focus behaviour.
+
+Buttons, forms, field values and defaults are wired. Callout/Modal state fields, per-keystroke
+input state, the editable-table save action and the host bridges are still open.
 
 ## Testing
 

@@ -8,10 +8,13 @@
     "build": "node scripts/build-pack.mjs",
     "check": "node scripts/build-pack.mjs --check",
     "check:note": "node scripts/check-note.mjs",
+    "fixtures": "node scripts/generate-fixtures.mjs",
+    "fixtures:check": "node scripts/generate-fixtures.mjs --check",
     "preview": "node scripts/preview.mjs",
-    "test": "node --test test/pack.test.mjs test/mount.test.mjs test/contract.test.mjs test/coverage.test.mjs",
+    "test": "node --test test/pack.test.mjs test/mount.test.mjs test/contract.test.mjs test/coverage.test.mjs test/fixtures.test.mjs",
     "test:contract": "node --test test/contract.test.mjs",
     "test:coverage": "node --test test/coverage.test.mjs",
+    "test:fixtures": "node --test test/fixtures.test.mjs",
     "test:note": "node scripts/check-note.mjs examples/component-showcase.md"
   },
   "devDependencies": {

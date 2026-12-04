@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../test/harness.mjs";
+import { createOpenUiMock } from "../contract/mock.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -30,7 +31,8 @@ for (const file of files) {
   sources.push(await readFile(join(root, "src", "renderers", file), "utf8"));
 }
 
-const harness = createHarness(manifest, sources.join("\n\n"));
+// Preview renders through the contract mock: contract controls are inert without a runtime.
+const harness = createHarness(manifest, sources.join("\n\n"), { openui: createOpenUiMock() });
 const program = programFile
   ? await readFile(programFile, "utf8")
   : programArgs.join(" ") || `root = Stack([

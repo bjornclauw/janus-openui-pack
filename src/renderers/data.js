@@ -155,24 +155,38 @@
         return `<tr>${cells}</tr>`;
       }).join("");
       const name = props.name ? ` data-name="${ctx.escape(props.name)}"` : "";
-      return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}${J.runtimeMissing(ctx)}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     },
     mount(container, props, ctx) {
+      const openui = ctx && ctx.openui;
+      if (!openui) return undefined;
+
+      const columns = Array.isArray(props.columns)
+        ? props.columns.filter(column => column && typeof column === "object")
+        : [];
+      const rows = (Array.isArray(props.data) ? props.data : [])
+        .filter(row => row && typeof row === "object")
+        .map(row => ({
+          id: String(row.id ?? ""),
+          values: Array.isArray(row.values) ? [...row.values] : []
+        }));
+      const tableName = String(props.name ?? "");
+      const formName = J.formName(container);
+
       function onChange(event) {
         const field = event.target && event.target.closest
           ? event.target.closest("[data-row][data-key]")
           : null;
         if (!field || !container.contains(field)) return;
-        container.dispatchEvent(new CustomEvent("janus-openui-change", {
-          bubbles: true,
-          detail: {
-            component: "EditableTable",
-            row: field.getAttribute("data-row"),
-            key: field.getAttribute("data-key"),
-            value: field.value
-          }
-        }));
+
+        const row = rows.find(item => item.id === field.getAttribute("data-row"));
+        const index = columns.findIndex(column => String(column.key ?? "default") === field.getAttribute("data-key"));
+        if (!row || index < 0) return;
+
+        row.values[index] = field.value;
+        openui.setFieldValue(formName, "EditableTable", tableName, rows, true);
       }
+
       container.addEventListener("change", onChange);
       return function cleanup() {
         container.removeEventListener("change", onChange);
