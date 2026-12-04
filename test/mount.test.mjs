@@ -392,6 +392,32 @@ test("EditableTable writes rows through ctx.openui", () => {
   ]);
 });
 
+test("charts keep one tooltip, drop native titles and clean up", () => {
+  const { document, cleanups } = mountProgram(`root = Stack([
+    PieChart(["Open", "Closed"], [12, 30], "donut")
+  ])`);
+
+  const chart = document.querySelector(".janus-openui-chart");
+  const tip = chart.querySelector(".janus-openui-chart-tooltip");
+  const slice = chart.querySelector(".janus-openui-pie-slice");
+  const group = chart.querySelector(".janus-openui-pie-group");
+
+  assert.ok(tip, "the chart has a tooltip element");
+  assert.equal(chart.querySelectorAll(".janus-openui-chart-tooltip").length, 1);
+  assert.equal(chart.querySelectorAll("title").length, 0, "native tooltips are removed");
+  assert.match(group.getAttribute("data-tip-label"), /Open/);
+
+  slice.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientX: 40, clientY: 40 }));
+  assert.equal(tip.hidden, false);
+  assert.match(tip.textContent, /Open/);
+
+  chart.dispatchEvent(new window.Event("pointerleave"));
+  assert.equal(tip.hidden, true);
+
+  cleanups.forEach(cleanup => cleanup());
+  assert.equal(chart.querySelector(".janus-openui-chart-tooltip"), null);
+});
+
 test("Tabs mount switches the selected tab and panel", () => {
   const { document } = mountProgram(`root = Stack([
     Tabs([
@@ -453,4 +479,142 @@ test("Modal mount promotes an inline-open dialog to a real modal", () => {
   });
   assert.equal(opened, 1);
   assert.equal(document.querySelector("dialog").hasAttribute("open"), true);
+});
+
+function loadSharedEngine() {
+  const source = readFileSync(join(root, "src/renderers/shared.js"), "utf8");
+  return new Function(`${source}\nreturn JanusOpenUI;`)();
+}
+
+function mountSyntheticChart(html) {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://example.test/" });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  document.body.innerHTML = html;
+  const engine = loadSharedEngine();
+  const chart = document.querySelector(".janus-openui-chart");
+  const cleanup = engine.attachChartTooltip(chart);
+  const tip = () => chart.querySelector(".janus-openui-chart-tooltip");
+  const hover = (selector, clientX = 40, clientY = 40) => {
+    const target = chart.querySelector(selector);
+    assert.ok(target, `missing synthetic mark ${selector}`);
+    target.dispatchEvent(new dom.window.MouseEvent("pointermove", { bubbles: true, clientX, clientY }));
+    return target;
+  };
+  return { dom, document, chart, engine, cleanup, tip, hover };
+}
+
+test("chart tooltip groups one category into a labelled multi-row payload", () => {
+  const { chart, cleanup, tip, hover } = mountSyntheticChart(`<div class="janus-openui-chart" data-tip-highlight="dim"><svg>
+    <rect data-testid="a-open" data-tip-index="0" data-tip-label="Mon" data-tip-series="Open" data-tip-value="12" data-tip-series-class="janus-openui-series-0" x="0" y="0" width="10" height="10"></rect>
+    <rect data-testid="a-critical" data-tip-index="0" data-tip-label="Mon" data-tip-series="Critical" data-tip-value="3" data-tip-series-class="janus-openui-series-1" x="12" y="0" width="10" height="10"></rect>
+    <rect data-testid="overlay-a" data-tip-index="0" x="0" y="0" width="24" height="20" fill="transparent"></rect>
+    <rect data-testid="b-open" data-tip-index="1" data-tip-label="Tue" data-tip-series="Open" data-tip-value="10" data-tip-series-class="janus-openui-series-0" x="30" y="0" width="10" height="10"></rect>
+  </svg></div>`);
+
+  assert.equal(chart.querySelectorAll(".janus-openui-chart-tooltip").length, 1, "exactly one tooltip element");
+
+  hover('[data-testid="a-open"]');
+  assert.equal(tip().hidden, false);
+  assert.equal(tip().querySelector(".janus-openui-chart-tooltip-label")?.textContent, "Mon");
+  const rows = tip().querySelectorAll(".janus-openui-chart-tooltip-row");
+  assert.equal(rows.length, 2, "one row per series in the group");
+  assert.match(rows[0].textContent, /Open/);
+  assert.match(rows[0].textContent, /12/);
+  assert.match(rows[1].textContent, /Critical/);
+  assert.match(rows[1].textContent, /3/);
+
+  // Moving between marks of the same group keeps the tooltip visible.
+  hover('[data-testid="a-critical"]');
+  assert.equal(tip().hidden, false);
+  assert.equal(tip().querySelector(".janus-openui-chart-tooltip-label")?.textContent, "Mon");
+
+  // Transparent overlays resolve to the same group.
+  hover('[data-testid="overlay-a"]');
+  assert.equal(tip().hidden, false);
+  assert.equal(tip().querySelectorAll(".janus-openui-chart-tooltip-row").length, 2);
+
+  // Moving to another group switches the payload.
+  hover('[data-testid="b-open"]', 80, 40);
+  assert.equal(tip().querySelector(".janus-openui-chart-tooltip-label")?.textContent, "Tue");
+  assert.equal(tip().querySelectorAll(".janus-openui-chart-tooltip-row").length, 1);
+
+  cleanup();
+  assert.equal(chart.querySelector(".janus-openui-chart-tooltip"), null);
+});
+
+test("chart tooltip renders percentages and swatch colours for pie-style rows", () => {
+  const { tip, hover, cleanup } = mountSyntheticChart(`<div class="janus-openui-chart"><svg>
+    <path data-testid="slice" data-tip-index="0" data-tip-label="Open" data-tip-series="Open" data-tip-value="12" data-tip-pct="28.6%" data-tip-color="red" d="M0 0L10 10"></path>
+  </svg></div>`);
+
+  hover('[data-testid="slice"]');
+  assert.equal(tip().hidden, false);
+  const row = tip().querySelector(".janus-openui-chart-tooltip-row");
+  assert.ok(row, "single pie-style group renders one row");
+  assert.match(row.textContent, /Open/);
+  assert.match(row.textContent, /12/);
+  assert.match(row.textContent, /28\.6%/);
+
+  cleanup();
+});
+
+test("chart tooltip keeps the single data-tooltip fallback, hides and cleans up", () => {
+  const { dom, chart, engine, cleanup, tip, hover } = mountSyntheticChart(
+    `<div class="janus-openui-chart"><svg>
+      <circle data-testid="legacy" data-tooltip="Open: 12" cx="10" cy="10" r="3"></circle>
+    </svg></div>`
+  );
+
+  // Attaching twice reuses the single tooltip element.
+  const second = engine.attachChartTooltip(chart);
+  assert.equal(chart.querySelectorAll(".janus-openui-chart-tooltip").length, 1);
+
+  hover('[data-testid="legacy"]');
+  assert.equal(tip().hidden, false);
+  assert.match(tip().textContent, /Open: 12/);
+
+  chart.dispatchEvent(new dom.window.Event("pointerleave"));
+  assert.equal(tip().hidden, true);
+
+  // Dead-zone moves schedule a hide after 80ms instead of hiding synchronously.
+  hover('[data-testid="legacy"]');
+  assert.equal(tip().hidden, false);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    chart.dispatchEvent(new dom.window.MouseEvent("pointermove", { bubbles: true, clientX: 5, clientY: 5 }));
+    assert.equal(tip().hidden, false, "dead-zone move waits for the 80ms timer");
+    mock.timers.tick(80);
+    assert.equal(tip().hidden, true);
+  } finally {
+    mock.timers.reset();
+  }
+
+  second();
+  cleanup();
+  assert.equal(chart.querySelector(".janus-openui-chart-tooltip"), null);
+});
+
+test("chart tooltip dims inactive groups only when data-tip-highlight is dim", () => {
+  const plain = mountSyntheticChart(`<div class="janus-openui-chart"><svg>
+    <rect data-testid="a" data-tip-index="0" data-tip-label="Mon" data-tip-series="Open" data-tip-value="12" x="0" y="0" width="10" height="10"></rect>
+    <rect data-testid="b" data-tip-index="1" data-tip-label="Tue" data-tip-series="Open" data-tip-value="10" x="30" y="0" width="10" height="10"></rect>
+  </svg></div>`);
+  plain.hover('[data-testid="a"]');
+  assert.equal(plain.chart.querySelector('[data-testid="a"]').classList.contains("is-hover"), true);
+  assert.equal(plain.chart.querySelector('[data-testid="b"]').classList.contains("is-dim"), false);
+  plain.cleanup();
+
+  const dimmed = mountSyntheticChart(`<div class="janus-openui-chart" data-tip-highlight="dim"><svg>
+    <rect data-testid="a" data-tip-index="0" data-tip-label="Mon" data-tip-series="Open" data-tip-value="12" x="0" y="0" width="10" height="10"></rect>
+    <rect data-testid="b" data-tip-index="1" data-tip-label="Tue" data-tip-series="Open" data-tip-value="10" x="30" y="0" width="10" height="10"></rect>
+  </svg></div>`);
+  dimmed.hover('[data-testid="a"]');
+  assert.equal(dimmed.chart.querySelector('[data-testid="a"]').classList.contains("is-hover"), true);
+  assert.equal(dimmed.chart.querySelector('[data-testid="b"]').classList.contains("is-dim"), true);
+  dimmed.chart.dispatchEvent(new dimmed.dom.window.Event("pointerleave"));
+  assert.equal(dimmed.chart.querySelector('[data-testid="a"]').classList.contains("is-hover"), false);
+  assert.equal(dimmed.chart.querySelector('[data-testid="b"]').classList.contains("is-dim"), false);
+  dimmed.cleanup();
 });

@@ -196,7 +196,247 @@ const JanusOpenUI = (() => {
     return form ? form.getAttribute("data-form-name") || undefined : undefined;
   }
 
-  // Optional host bridge for vault-relative image paths.
+  // Native <title> tooltips are what leave a ghost behind the styled one, so migrate the
+  // text to data attributes at mount and remove the native tooltip.
+  function migrateChartTitles(chart) {
+    for (const title of [...chart.querySelectorAll("title")]) {
+      const mark = title.parentElement;
+      const text = title.textContent.trim();
+      if (mark && text) {
+        mark.setAttribute("data-tooltip", text);
+        if (!mark.getAttribute("aria-label")) mark.setAttribute("aria-label", text);
+      }
+      title.remove();
+    }
+
+    for (const element of chart.querySelectorAll("[title]")) {
+      const text = element.getAttribute("title");
+      if (!text) continue;
+      element.setAttribute("data-tooltip", text);
+      if (!element.getAttribute("aria-label")) element.setAttribute("aria-label", text);
+      element.removeAttribute("title");
+    }
+  }
+
+  // Grouped tooltip payload: marks (and transparent hit overlays) that share a
+  // `data-tip-index` belong to one category. Chart renderers must emit, per mark:
+  //   data-tip-index         category/group index (marks with the same value group)
+  //   data-tip-label         category label shown as the tooltip header
+  //   data-tip-series        series name shown in the row
+  //   data-tip-value         pre-formatted value shown in the row
+  //   data-tip-pct           (optional) percentage shown after the value
+  //   data-tip-color         (optional) CSS colour for the row swatch, or
+  //   data-tip-series-class  (optional) class such as janus-openui-series-0
+  // Hit overlays are transparent shapes carrying only `data-tip-index` (plus the
+  // label/series/value of their group, or nothing when they sit beside marks)
+  // that cover whole bands, rows, nearest-x slices or pie hit arcs.
+  // Marks with only `data-tooltip` keep the legacy single-line fallback.
+  function tipGroupMarks(chart, index) {
+    const marks = [];
+    for (const element of chart.querySelectorAll("[data-tip-index]")) {
+      if (element.getAttribute("data-tip-index") === index) marks.push(element);
+    }
+    return marks;
+  }
+
+  function ensureTipAria(chart) {
+    for (const element of chart.querySelectorAll("[data-tip-index]")) {
+      if (element.getAttribute("aria-label")) continue;
+      const label = element.getAttribute("data-tip-label") || "";
+      const series = element.getAttribute("data-tip-series") || "";
+      const value = element.getAttribute("data-tip-value") || "";
+      const detail = series ? `${series}: ${value}`.trim() : value;
+      const text = [label, detail].filter(part => part).join(" · ");
+      if (text) element.setAttribute("aria-label", text);
+    }
+  }
+
+  function setTipHighlight(chart, activeIndex) {
+    const dim = chart.getAttribute("data-tip-highlight") === "dim";
+    for (const element of chart.querySelectorAll("[data-tip-index]")) {
+      const isActive = activeIndex !== null && element.getAttribute("data-tip-index") === activeIndex;
+      element.classList.toggle("is-hover", isActive);
+      element.classList.toggle("is-dim", dim && activeIndex !== null && !isActive);
+    }
+  }
+
+  function renderTipGroup(tip, chart, index) {
+    const marks = tipGroupMarks(chart, index);
+    if (!marks.length) return false;
+    const labelled = marks.find(mark => mark.getAttribute("data-tip-label"));
+    const label = labelled ? labelled.getAttribute("data-tip-label") : "";
+    tip.innerHTML = "";
+    tip.dataset.group = index;
+    if (label) {
+      const labelElement = document.createElement("div");
+      labelElement.className = "janus-openui-chart-tooltip-label";
+      labelElement.textContent = label;
+      tip.appendChild(labelElement);
+    }
+    const rows = document.createElement("div");
+    rows.className = "janus-openui-chart-tooltip-rows";
+    for (const mark of marks) {
+      // Hit overlays only resolve the group; the visible marks define the rows.
+      if (mark.classList.contains("janus-openui-tip-hit")) continue;
+      if (!mark.getAttribute("data-tip-series") && !mark.getAttribute("data-tip-value")) continue;
+      const row = document.createElement("div");
+      row.className = "janus-openui-chart-tooltip-row";
+      const swatch = document.createElement("i");
+      swatch.className = "janus-openui-chart-tooltip-swatch";
+      const seriesClass = mark.getAttribute("data-tip-series-class");
+      if (seriesClass) swatch.classList.add(...seriesClass.split(/\s+/).filter(Boolean));
+      const color = mark.getAttribute("data-tip-color");
+      if (color) swatch.style.backgroundColor = color;
+      row.appendChild(swatch);
+      const seriesElement = document.createElement("span");
+      seriesElement.className = "janus-openui-chart-tooltip-series";
+      seriesElement.textContent = mark.getAttribute("data-tip-series") || "";
+      row.appendChild(seriesElement);
+      const valueElement = document.createElement("span");
+      valueElement.className = "janus-openui-chart-tooltip-value";
+      valueElement.textContent = mark.getAttribute("data-tip-value") || "";
+      row.appendChild(valueElement);
+      const pct = mark.getAttribute("data-tip-pct");
+      if (pct) {
+        const pctElement = document.createElement("span");
+        pctElement.className = "janus-openui-chart-tooltip-pct";
+        pctElement.textContent = pct;
+        row.appendChild(pctElement);
+      }
+      rows.appendChild(row);
+    }
+    // A group of bare overlays still shows its label with no rows.
+    tip.appendChild(rows);
+    return true;
+  }
+
+  function nearestScatterDot(chart, clientX, clientY) {
+    let best = null;
+    let bestDistance = 30;
+    for (const dot of chart.querySelectorAll(".janus-openui-scatter-dot")) {
+      const rect = dot.getBoundingClientRect();
+      const dx = clientX - (rect.left + rect.width / 2);
+      const dy = clientY - (rect.top + rect.height / 2);
+      const distance = Math.hypot(dx, dy);
+      if (distance <= bestDistance) {
+        best = dot;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  function attachChartTooltip(chart) {
+    if (!chart) return undefined;
+    if (chart.__janusTooltipCleanup) return chart.__janusTooltipCleanup;
+
+    migrateChartTitles(chart);
+    ensureTipAria(chart);
+
+    const tip = document.createElement("div");
+    tip.className = "janus-openui-chart-tooltip";
+    tip.setAttribute("role", "tooltip");
+    tip.hidden = true;
+    chart.appendChild(tip);
+
+    let hideTimer = 0;
+    let activeIndex = null;
+    const hideNow = () => {
+      clearTimeout(hideTimer);
+      hideTimer = 0;
+      activeIndex = null;
+      delete tip.dataset.group;
+      tip.hidden = true;
+      setTipHighlight(chart, null);
+    };
+    const scheduleHide = () => {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(hideNow, 80);
+    };
+    const position = (clientX, clientY) => {
+      const rect = chart.getBoundingClientRect();
+      const width = chart.clientWidth || rect.width;
+      const height = chart.clientHeight || rect.height;
+      const left = Math.max(4, Math.min(clientX - rect.left + 12, width - tip.offsetWidth - 4));
+      const top = Math.max(4, Math.min(clientY - rect.top + 12, height - tip.offsetHeight - 4));
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    };
+
+    const move = event => {
+      let target = event.target && event.target.closest
+        ? event.target.closest("[data-tip-index],[data-tooltip]")
+        : null;
+
+      // Scatter has a transparent plot catcher; resolve the nearest dot within 30px.
+      if ((!target || !target.getAttribute("data-tip-index")) && event.target && event.target.closest
+        && event.target.closest(".janus-openui-scatter-hit")
+        && typeof event.clientX === "number") {
+        target = nearestScatterDot(chart, event.clientX, event.clientY) || target;
+      }
+
+      if (!target || !chart.contains(target)) return scheduleHide();
+
+      const index = target.getAttribute ? target.getAttribute("data-tip-index") : null;
+      if (index) {
+        if (index !== activeIndex || tip.hidden || tip.dataset.group !== index) {
+          if (!renderTipGroup(tip, chart, index)) return scheduleHide();
+          activeIndex = index;
+          setTipHighlight(chart, index);
+        }
+        clearTimeout(hideTimer);
+        tip.hidden = false;
+        if (typeof event.clientX === "number" && typeof event.clientY === "number") {
+          position(event.clientX, event.clientY);
+        }
+        return;
+      }
+
+      const text = target.getAttribute("data-tooltip");
+      if (!text) return scheduleHide();
+      if (activeIndex !== null) {
+        activeIndex = null;
+        delete tip.dataset.group;
+        setTipHighlight(chart, null);
+      }
+      clearTimeout(hideTimer);
+      tip.textContent = text;
+      tip.hidden = false;
+      if (typeof event.clientX === "number" && typeof event.clientY === "number") {
+        position(event.clientX, event.clientY);
+      }
+    };
+
+    chart.addEventListener("pointermove", move);
+    chart.addEventListener("pointerleave", hideNow);
+    chart.addEventListener("pointercancel", hideNow);
+
+    const cleanup = () => {
+      clearTimeout(hideTimer);
+      chart.removeEventListener("pointermove", move);
+      chart.removeEventListener("pointerleave", hideNow);
+      chart.removeEventListener("pointercancel", hideNow);
+      setTipHighlight(chart, null);
+      tip.remove();
+      delete chart.__janusTooltipCleanup;
+    };
+
+    chart.__janusTooltipCleanup = cleanup;
+    return cleanup;
+  }
+
+  function chartTooltips(render) {
+    return {
+      render,
+      mount(container) {
+        const chart = container.matches && container.matches(".janus-openui-chart")
+          ? container
+          : container.querySelector(".janus-openui-chart");
+        return attachChartTooltip(chart);
+      }
+    };
+  }
+
   // Charts are drawn at a fixed viewBox. Re-render at the measured container width so the
   // SVG keeps its height instead of scaling with the pane.
   function responsiveChart(render) {
@@ -211,6 +451,7 @@ const JanusOpenUI = (() => {
         let current = chart;
         let lastWidth = 0;
         let observer = null;
+        let tooltipCleanup = null;
 
         const draw = () => {
           const width = Math.round(current.getBoundingClientRect().width);
@@ -223,8 +464,10 @@ const JanusOpenUI = (() => {
           if (!next) return;
 
           const previous = current;
+          if (previous.__janusTooltipCleanup) previous.__janusTooltipCleanup();
           previous.replaceWith(next);
           current = next;
+          tooltipCleanup = attachChartTooltip(current);
 
           // Observe the chart itself: the mount container can be display:contents.
           if (observer) {
@@ -234,10 +477,17 @@ const JanusOpenUI = (() => {
         };
 
         draw();
-        if (typeof ResizeObserver !== "function") return undefined;
-        observer = new ResizeObserver(draw);
-        observer.observe(current);
-        return () => observer.disconnect();
+        if (!tooltipCleanup) tooltipCleanup = attachChartTooltip(current);
+
+        if (typeof ResizeObserver === "function") {
+          observer = new ResizeObserver(draw);
+          observer.observe(current);
+        }
+
+        return () => {
+          if (observer) observer.disconnect();
+          if (tooltipCleanup) tooltipCleanup();
+        };
       }
     };
   }
@@ -310,7 +560,10 @@ const JanusOpenUI = (() => {
     markdownBlock,
     markdownInline,
     iconHtml,
+    chartTooltips,
     responsiveChart,
+    attachChartTooltip,
+    migrateChartTitles,
     uid
   };
 })();

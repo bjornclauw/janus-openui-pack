@@ -46,7 +46,7 @@ function textWithin(root, document) {
     acceptNode(node) {
       const parent = node.parentElement;
       if (!parent) return reject;
-      if (parent.closest("[hidden], script, style, template, select, [role='combobox']")) return reject;
+      if (parent.closest("[hidden], script, style, template, select, [role='combobox'], .janus-openui-chart-tooltip")) return reject;
 
       const hidden = parent.closest("[aria-hidden='true']");
       // A numeric marker (step or list index) is meaningful even when aria-hidden; icons are not.
@@ -164,6 +164,7 @@ function stateOf(element, kind) {
 function fontSizes(document) {
   const sizes = new Set();
   for (const element of document.querySelectorAll("#root *")) {
+    if (element.closest(".janus-openui-chart-tooltip")) continue;
     const style = document.defaultView.getComputedStyle(element);
     if (style.display === "none" || style.visibility === "hidden") continue;
 

@@ -8,9 +8,84 @@
 .janus-openui-series-7 { --janus-openui-series-color: var(--color-red); }
 
 .janus-openui-chart {
+  position: relative;
   display: grid;
   gap: .5rem;
   min-width: 0;
+}
+
+.janus-openui-chart-tooltip {
+  position: absolute;
+  z-index: 5;
+  max-width: 240px;
+  padding: .4rem .55rem;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: 0 2px 8px var(--background-modifier-border);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.janus-openui-chart-tooltip-label {
+  margin-bottom: .25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.janus-openui-chart-tooltip-rows {
+  display: grid;
+  gap: .15rem;
+}
+
+.janus-openui-chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  overflow: hidden;
+}
+
+.janus-openui-chart-tooltip-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--janus-openui-series-color, var(--text-muted));
+}
+
+.janus-openui-chart-tooltip-series {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-normal);
+}
+
+.janus-openui-chart-tooltip-value {
+  flex: none;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.janus-openui-chart-tooltip-pct {
+  flex: none;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.janus-openui-chart .is-dim {
+  opacity: .35;
+}
+
+.janus-openui-chart .is-hover {
+  opacity: 1;
 }
 
 .janus-openui-chart svg {
@@ -71,6 +146,7 @@
 .janus-openui-single-stacked-track > span {
   display: block;
   height: 100%;
+  background: var(--janus-openui-series-color);
 }
 
 .janus-openui-y-axis-label {
@@ -143,6 +219,22 @@
 .janus-openui-radial {
   justify-items: center;
   justify-content: center;
+}
+
+.janus-openui-radial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.janus-openui-radial > svg {
+  flex: 0 0 auto;
+}
+
+.janus-openui-radial > .janus-openui-legend {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .janus-openui-pie > .janus-openui-legend {
@@ -221,4 +313,64 @@
 .janus-openui-chart:not(.janus-openui-pie):not(.janus-openui-radar):not(.janus-openui-radial) .janus-openui-legend,
 .janus-openui-radar .janus-openui-legend {
   font-size: 12px;
+}
+
+.janus-openui-chart .janus-openui-tip-hit {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
+}
+
+.janus-openui-chart .janus-openui-radial-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+}
+
+.janus-openui-line,
+.janus-openui-area {
+  pointer-events: none;
+}
+
+.janus-openui-pie-slice {
+  pointer-events: none;
+}
+
+.janus-openui-pie-group {
+  transition: opacity 120ms ease;
+}
+
+.janus-openui-pie-group.is-hover .janus-openui-pie-slice {
+  transform: translate(var(--tx, 0px), var(--ty, 0px));
+  filter: brightness(1.15);
+}
+
+.janus-openui-radial-hit {
+  fill: none;
+  stroke-width: 20;
+  pointer-events: stroke;
+}
+
+.janus-openui-radial-bar.is-hover,
+.janus-openui-single-stacked-seg.is-hover,
+.janus-openui-radar-shape.is-hover {
+  filter: brightness(1.15);
+}
+
+.janus-openui-scatter-hit {
+  fill: transparent;
+}
+
+.janus-openui-radar-hit {
+  fill: transparent;
+  stroke: transparent;
+  pointer-events: all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .janus-openui-pie-group,
+  .janus-openui-pie-group .janus-openui-pie-slice {
+    transition: none;
+  }
 }
