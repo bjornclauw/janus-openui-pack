@@ -105,7 +105,12 @@ state, it needs the contract and the plugin runtime.
 ```sh
 node --check src/renderers/<group>.js
 node scripts/preview.mjs --group <group>.js --file sample.txt
+npm run test:coverage
 ```
+
+The coverage tests derive one fixture per component from `examples/component-showcase.md`.
+Every component must appear there with realistic props; a new component without a showcase
+block fails `npm run test:coverage`.
 
 Add `--group` for every group the sample needs, for example
 `--group forms.js --group buttons.js`. The preview loads `shared.js` plus the named groups.
@@ -137,4 +142,6 @@ put the program in a file and pass `--file` to avoid shell quote stripping.
 - Renderers escape all text and attributes.
 - `node --check` passes.
 - A preview sample renders for each new component.
+- Every component appears in `examples/component-showcase.md` with realistic props.
+- `npm run test:coverage` passes.
 - Styles use only Obsidian variables.

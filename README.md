@@ -119,6 +119,12 @@ exercises the mounted interactions through jsdom and runs the `ctx.openui` contr
 tests. `npm run test:contract` runs only the contract tests. `npm run test:note` parses and renders
 `examples/component-showcase.md` and fails when a component is missing from it.
 
+`npm run test:coverage` (also part of `npm test`) derives per-component fixtures from the
+showcase note: every component is rendered from real props, every free-text prop is checked
+for escaping and for reaching the output, interactive markup is checked for accessible names,
+and rendering is compared across two passes. The showcase is therefore the fixture source of
+truth: a new component needs a block there before the coverage test accepts it.
+
 `examples/component-showcase.md` is the canonical showcase note. Copy it into the vault to
 inspect every component in Obsidian.
 

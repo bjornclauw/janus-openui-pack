@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../test/harness.mjs";
+import { componentNames, readShowcaseBlocks } from "../test/note-fixtures.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -15,42 +16,25 @@ const manifest = JSON.parse(await readFile(join(root, "pack.json"), "utf8"));
 const renderSource = await readFile(join(root, "render.js"), "utf8");
 const harness = createHarness(manifest, renderSource);
 
-const markdown = await readFile(notePath, "utf8");
-const blocks = [...markdown.matchAll(/```janus\r?\n([\s\S]*?)```/g)]
-  .map(match => match[1])
-  .filter(source => /^\s*@openui\b/.test(source));
-
+const blocks = readShowcaseBlocks(notePath);
 if (!blocks.length) {
   console.error("No @openui blocks found.");
   process.exit(1);
 }
 
-function componentNames(value, names = new Set()) {
-  if (value === null || value === undefined) return names;
-  if (Array.isArray(value)) {
-    for (const item of value) componentNames(item, names);
-    return names;
-  }
-  if (typeof value !== "object") return names;
-  const typeName = value.typeName ?? (value.type !== "element" ? value.type : undefined);
-  if (typeName) names.add(typeName);
-  for (const child of Object.values(value)) componentNames(child, names);
-  return names;
-}
-
 const seen = new Set();
 let failed = false;
-for (const [index, source] of blocks.entries()) {
-  const program = source.replace(/^\s*@openui[^\n]*\r?\n/, "");
+for (const [index, program] of blocks.entries()) {
   try {
     const tree = harness.parse(program);
-    for (const name of componentNames(tree)) seen.add(name);
+    const names = componentNames(tree);
+    for (const name of names) seen.add(name);
     const markup = harness.renderTree(tree);
     if (markup.includes("janus-openui-missing")) {
       console.error(`Block ${index + 1}: rendered a missing-component placeholder.`);
       failed = true;
     } else {
-      console.log(`Block ${index + 1}: ok (${componentNames(tree).size} component types)`);
+      console.log(`Block ${index + 1}: ok (${names.size} component types)`);
     }
   } catch (error) {
     console.error(`Block ${index + 1}: ${error.message}`);

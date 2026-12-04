@@ -1681,7 +1681,9 @@ const JanusOpenUI = (() => {
     const id = J.uid("janus-openui-field");
     let label;
     if (input && typeof input === "object" && input.props && !grouped) {
-      if (!input.props.__controlId) input.props.__controlId = id;
+      // Always restamp: the tree can be rendered more than once, and a stale id would leave the
+      // label pointing at a control that no longer carries it.
+      input.props.__controlId = id;
       label = `<label class="janus-openui-label" for="${ctx.escape(id)}">${ctx.escape(props.label ?? "")}</label>`;
     } else {
       label = `<span class="janus-openui-label" id="${ctx.escape(id)}">${ctx.escape(props.label ?? "")}</span>`;
