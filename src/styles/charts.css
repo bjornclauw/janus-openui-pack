@@ -1,0 +1,183 @@
+.janus-openui-series-0 { --janus-openui-series-color: var(--interactive-accent); }
+.janus-openui-series-1 { --janus-openui-series-color: var(--color-green); }
+.janus-openui-series-2 { --janus-openui-series-color: var(--color-orange); }
+.janus-openui-series-3 { --janus-openui-series-color: var(--color-purple); }
+.janus-openui-series-4 { --janus-openui-series-color: var(--color-cyan); }
+.janus-openui-series-5 { --janus-openui-series-color: var(--color-pink); }
+.janus-openui-series-6 { --janus-openui-series-color: var(--color-yellow); }
+.janus-openui-series-7 { --janus-openui-series-color: var(--color-red); }
+
+.janus-openui-chart {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.janus-openui-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.janus-openui-chart rect,
+.janus-openui-chart circle,
+.janus-openui-pie path {
+  fill: var(--janus-openui-series-color);
+}
+
+.janus-openui-chart circle {
+  stroke: var(--background-primary);
+  stroke-width: 1;
+}
+
+.janus-openui-grid {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.janus-openui-grid-zero {
+  stroke-dasharray: none;
+}
+
+.janus-openui-x-tick,
+.janus-openui-y-tick,
+.janus-openui-axis-label {
+  fill: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 9px;
+}
+
+.janus-openui-axis-label {
+  font-size: 10px;
+}
+
+.janus-openui-y-tick {
+  font-variant-numeric: tabular-nums;
+}
+
+.janus-openui-line {
+  fill: none;
+  stroke: var(--janus-openui-series-color);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.janus-openui-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+}
+
+.janus-openui-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+
+.janus-openui-legend-percent {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.janus-openui-swatch {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 999px;
+  background: var(--janus-openui-series-color);
+}
+
+.janus-openui-pie {
+  max-width: 12rem;
+  margin-inline: auto;
+}
+
+.janus-openui-pie-donut {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.janus-openui-pie-donut > svg {
+  flex: 0 0 8rem;
+  width: 8rem;
+}
+
+.janus-openui-pie-donut > .janus-openui-legend {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.janus-openui-pie-semi {
+  max-width: 14rem;
+}
+
+.janus-openui-donut-total {
+  fill: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.janus-openui-donut-label {
+  fill: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 9px;
+}
+
+.janus-openui-empty {
+  padding: .5rem 0;
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+}
+
+.janus-openui-area {
+  fill: var(--janus-openui-series-color);
+  fill-opacity: .18;
+  stroke: none;
+}
+
+.janus-openui-bar-value {
+  fill: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.janus-openui-radar-grid {
+  fill: none;
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+
+.janus-openui-radar-shape {
+  fill: var(--janus-openui-series-color);
+  fill-opacity: .15;
+  stroke: var(--janus-openui-series-color);
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.janus-openui-chart circle.janus-openui-radial-track,
+.janus-openui-chart circle.janus-openui-radial-bar {
+  fill: none;
+  stroke-width: 9;
+}
+
+.janus-openui-chart circle.janus-openui-radial-track {
+  stroke: var(--background-modifier-border);
+}
+
+.janus-openui-chart circle.janus-openui-radial-bar {
+  stroke: var(--janus-openui-series-color);
+}
+
+.janus-openui-chart rect.janus-openui-stack-track {
+  fill: var(--background-secondary);
+}

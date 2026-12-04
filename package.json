@@ -1,0 +1,24 @@
+{
+  "name": "janus-openui-pack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Official OpenUI component pack for the Janus Obsidian plugin",
+  "scripts": {
+    "build": "node scripts/build-pack.mjs",
+    "check": "node scripts/build-pack.mjs --check",
+    "check:note": "node scripts/check-note.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test": "node --test test/pack.test.mjs test/mount.test.mjs",
+    "test:note": "node scripts/check-note.mjs examples/component-showcase.md"
+  },
+  "devDependencies": {
+    "@openuidev/lang-core": "1.2.1",
+    "@openuidev/react-ui": "0.20.3",
+    "jsdom": "^29.1.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

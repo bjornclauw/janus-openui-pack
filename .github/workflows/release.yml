@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run test:note
+      - name: Build release bundle
+        run: |
+          mkdir -p dist/openui-official
+          cp pack.json render.js style.css README.md dist/openui-official/
+          cd dist
+          zip -r ../openui-official.zip openui-official
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            openui-official.zip
+            pack.json
+            render.js
+            style.css

@@ -1,0 +1,237 @@
+// Layout and interaction renderers. Append new components inside this IIFE.
+(function () {
+  const J = JanusOpenUI;
+
+  janus.openui.register("Stack", (props, ctx) => {
+    const direction = props.direction || "column";
+    const gap = props.gap || "m";
+    const align = props.align || "stretch";
+    const justify = props.justify || "start";
+    const wrap = props.wrap === true ? "wrap" : "nowrap";
+    return `<div class="janus-openui-stack" data-direction="${ctx.escape(direction)}" data-gap="${ctx.escape(gap)}" data-align="${ctx.escape(align)}" data-justify="${ctx.escape(justify)}" data-wrap="${wrap}">${ctx.renderChildren(props.children)}</div>`;
+  });
+
+  janus.openui.register("Card", (props, ctx) => {
+    const variant = props.variant || "card";
+    const direction = props.direction || "column";
+    const gap = props.gap || "m";
+    const align = props.align || "stretch";
+    const justify = props.justify || "start";
+    const wrap = props.wrap === true ? "wrap" : "nowrap";
+    const items = J.children(props.children);
+    const kpi = items.length === 1 && items[0] && items[0].typeName === "MetricIndicatorInline";
+    return `<section class="janus-openui-card" data-variant="${ctx.escape(variant)}" data-direction="${ctx.escape(direction)}" data-gap="${ctx.escape(gap)}" data-align="${ctx.escape(align)}" data-justify="${ctx.escape(justify)}" data-wrap="${wrap}"${kpi ? ' data-kpi="true"' : ""}>${ctx.renderChildren(props.children)}</section>`;
+  });
+
+  janus.openui.register("CardHeader", (props, ctx) => {
+    const title = props.title ? `<h3>${ctx.escape(props.title)}</h3>` : "";
+    const subtitle = props.subtitle ? `<p>${ctx.escape(props.subtitle)}</p>` : "";
+    return title || subtitle ? `<header class="janus-openui-card-header">${title}${subtitle}</header>` : "";
+  });
+
+  janus.openui.register("Separator", (props, ctx) => {
+    const orientation = props.orientation === "vertical" ? "vertical" : "horizontal";
+    const decorative = props.decorative !== false;
+    return `<div class="janus-openui-separator" data-orientation="${orientation}" role="${decorative ? "presentation" : "separator"}" aria-orientation="${orientation}"></div>`;
+  });
+
+  janus.openui.register("TabItem", () => "");
+
+  janus.openui.register("Tabs", {
+    render(props, ctx) {
+      const items = J.records(props.items).filter(item => item.value != null);
+      if (!items.length) return "";
+      const base = J.uid("janus-openui-tabs");
+      const tabs = items.map((item, index) => {
+        const selected = index === 0;
+        return `<button type="button" role="tab" id="${ctx.escape(`${base}-tab-${index}`)}" aria-selected="${selected ? "true" : "false"}" aria-controls="${ctx.escape(`${base}-panel-${index}`)}" tabindex="${selected ? "0" : "-1"}" data-value="${ctx.escape(String(item.value ?? ""))}">${ctx.escape(item.trigger ?? String(item.value ?? ""))}</button>`;
+      }).join("");
+      const panels = items.map((item, index) =>
+        `<div role="tabpanel" id="${ctx.escape(`${base}-panel-${index}`)}" aria-labelledby="${ctx.escape(`${base}-tab-${index}`)}"${index === 0 ? "" : " hidden"}>${ctx.renderChildren(item.content)}</div>`
+      ).join("");
+      return `<div class="janus-openui-tabs" data-tabs="${ctx.escape(base)}"><div role="tablist" aria-label="Tabs">${tabs}</div>${panels}</div>`;
+    },
+    mount(container, props, ctx) {
+      const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+      const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+      if (!tabs.length) return () => {};
+      function select(index) {
+        tabs.forEach((tab, tabIndex) => {
+          const selected = tabIndex === index;
+          tab.setAttribute("aria-selected", selected ? "true" : "false");
+          tab.tabIndex = selected ? 0 : -1;
+        });
+        panels.forEach((panel, panelIndex) => {
+          if (panelIndex === index) panel.removeAttribute("hidden");
+          else panel.setAttribute("hidden", "");
+        });
+      }
+      function onClick(event) {
+        select(tabs.indexOf(event.currentTarget));
+      }
+      function onKeyDown(event) {
+        const current = tabs.indexOf(event.currentTarget);
+        let next = -1;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % tabs.length;
+        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        if (next >= 0) {
+          event.preventDefault();
+          select(next);
+          tabs[next].focus();
+        }
+      }
+      tabs.forEach(tab => {
+        tab.addEventListener("click", onClick);
+        tab.addEventListener("keydown", onKeyDown);
+      });
+      return () => {
+        tabs.forEach(tab => {
+          tab.removeEventListener("click", onClick);
+          tab.removeEventListener("keydown", onKeyDown);
+        });
+      };
+    }
+  });
+
+  janus.openui.register("AccordionItem", () => "");
+
+  janus.openui.register("Accordion", {
+    render(props, ctx) {
+      const items = J.records(props.items).filter(item => item.value != null);
+      if (!items.length) return "";
+      const base = J.uid("janus-openui-accordion");
+      const sections = items.map((item, index) => {
+        const open = index === 0;
+        const buttonId = `${base}-trigger-${index}`;
+        const panelId = `${base}-panel-${index}`;
+        return `<div class="janus-openui-accordion-item" data-value="${ctx.escape(String(item.value ?? ""))}">` +
+          `<button type="button" class="janus-openui-accordion-trigger" id="${ctx.escape(buttonId)}" aria-expanded="${open ? "true" : "false"}" aria-controls="${ctx.escape(panelId)}">` +
+          `<span class="janus-openui-accordion-label">${ctx.escape(item.trigger ?? "")}</span>` +
+          `<span class="janus-openui-accordion-chevron" aria-hidden="true">▸</span></button>` +
+          `<div class="janus-openui-accordion-panel" id="${ctx.escape(panelId)}" role="region" aria-labelledby="${ctx.escape(buttonId)}"${open ? "" : " hidden"}>${ctx.renderChildren(item.content)}</div></div>`;
+      }).join("");
+      return `<div class="janus-openui-accordion" data-accordion="${ctx.escape(base)}">${sections}</div>`;
+    },
+    mount(container, props, ctx) {
+      const triggers = Array.from(container.querySelectorAll(".janus-openui-accordion-trigger"));
+      if (!triggers.length) return () => {};
+      function onClick(event) {
+        const trigger = event.currentTarget;
+        const wasOpen = trigger.getAttribute("aria-expanded") === "true";
+        triggers.forEach(other => {
+          const panel = other.parentElement ? other.parentElement.querySelector(".janus-openui-accordion-panel") : null;
+          const open = other === trigger ? !wasOpen : false;
+          other.setAttribute("aria-expanded", open ? "true" : "false");
+          if (panel) {
+            if (open) panel.removeAttribute("hidden");
+            else panel.setAttribute("hidden", "");
+          }
+        });
+      }
+      triggers.forEach(trigger => trigger.addEventListener("click", onClick));
+      return () => {
+        triggers.forEach(trigger => trigger.removeEventListener("click", onClick));
+      };
+    }
+  });
+
+  janus.openui.register("StepsItem", () => "");
+
+  janus.openui.register("Steps", (props, ctx) => {
+    const items = J.records(props.items);
+    if (!items.length) return "";
+    const steps = items.map((item, index) => {
+      const status = item.status === "done" || item.status === "current" || item.status === "todo" ? item.status : "";
+      const details = item.details != null && item.details !== ""
+        ? `<p class="janus-openui-step-details">${ctx.escape(item.details)}</p>`
+        : "";
+      return `<li class="janus-openui-step"${status ? ` data-status="${ctx.escape(status)}"` : ""}>` +
+        `<span class="janus-openui-step-marker" aria-hidden="true">${index + 1}</span>` +
+        `<div class="janus-openui-step-body"><p class="janus-openui-step-title">${ctx.escape(item.title ?? "")}</p>${details}</div></li>`;
+    }).join("");
+    return `<ol class="janus-openui-steps">${steps}</ol>`;
+  });
+
+  janus.openui.register("Carousel", {
+    render(props, ctx) {
+      const slides = Array.isArray(props.children) ? props.children : [];
+      if (!slides.length) return "";
+      const variant = props.variant === "sunk" ? "sunk" : "card";
+      const track = slides.map(slide =>
+        `<div class="janus-openui-carousel-slide">${ctx.renderChildren(slide)}</div>`
+      ).join("");
+      return `<div class="janus-openui-carousel" data-variant="${ctx.escape(variant)}">` +
+        `<div class="janus-openui-carousel-track" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Carousel">${track}</div>` +
+        `<div class="janus-openui-carousel-controls">` +
+        `<button type="button" data-carousel-prev="true" aria-label="Previous slide">‹</button>` +
+        `<button type="button" data-carousel-next="true" aria-label="Next slide">›</button></div></div>`;
+    },
+    mount(container, props, ctx) {
+      const track = container.querySelector(".janus-openui-carousel-track");
+      const prev = container.querySelector("[data-carousel-prev]");
+      const next = container.querySelector("[data-carousel-next]");
+      if (!track) return () => {};
+      function step() {
+        const slide = track.querySelector(".janus-openui-carousel-slide");
+        const width = slide ? slide.clientWidth : track.clientWidth;
+        return width > 0 ? width : track.clientWidth;
+      }
+      function onPrev() {
+        track.scrollBy({ left: -step(), behavior: "smooth" });
+      }
+      function onNext() {
+        track.scrollBy({ left: step(), behavior: "smooth" });
+      }
+      if (prev) prev.addEventListener("click", onPrev);
+      if (next) next.addEventListener("click", onNext);
+      return () => {
+        if (prev) prev.removeEventListener("click", onPrev);
+        if (next) next.removeEventListener("click", onNext);
+      };
+    }
+  });
+
+  janus.openui.register("Modal", {
+    render(props, ctx) {
+      const size = props.size === "sm" || props.size === "lg" ? props.size : "md";
+      const title = props.title ?? "";
+      return `<dialog class="janus-openui-modal" data-size="${ctx.escape(size)}" aria-label="${ctx.escape(title)}"${props.open === true ? " open" : ""}>` +
+        `<div class="janus-openui-modal-header"><h3 class="janus-openui-modal-title">${ctx.escape(title)}</h3>` +
+        `<button type="button" data-modal-close="true" aria-label="Close">×</button></div>` +
+        `<div class="janus-openui-modal-body">${ctx.renderChildren(props.children)}</div></dialog>`;
+    },
+    mount(container, props, ctx) {
+      const dialog = container.tagName === "DIALOG" ? container : container.querySelector("dialog");
+      if (!dialog) return () => {};
+      let isModal = false;
+      try {
+        isModal = typeof dialog.matches === "function" && dialog.matches(":modal");
+      } catch (error) {
+        // Older DOM implementations do not know :modal; treat it as inline.
+      }
+      if (props.open === true && typeof dialog.showModal === "function" && !isModal) {
+        const wasOpen = dialog.hasAttribute("open");
+        // The static markup carries `open` so previews stay visible. Remove it
+        // before showModal(), otherwise the dialog is already open and cannot
+        // be promoted to the top layer.
+        if (wasOpen) dialog.removeAttribute("open");
+        try {
+          dialog.showModal();
+        } catch (error) {
+          if (wasOpen) dialog.setAttribute("open", "");
+        }
+      }
+      const closeButton = dialog.querySelector("[data-modal-close]");
+      function onClose() {
+        if (dialog.open) dialog.close();
+      }
+      if (closeButton) closeButton.addEventListener("click", onClose);
+      return () => {
+        if (closeButton) closeButton.removeEventListener("click", onClose);
+        if (dialog.open) dialog.close();
+      };
+    }
+  });
+})();
