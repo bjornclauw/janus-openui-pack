@@ -1,0 +1,179 @@
+# OpenUI runtime contract v1
+
+Status: **frozen for pack consumption**, 2026-12-04. The plugin runtime implementation is still
+pending; this document and `contract/mock.mjs` are the pack's local reference.
+
+The full host checklist lives in the Janus repository at `docs/openui-runtime-contract.md`.
+This file is the pack-facing subset: what a renderer may call.
+
+## Rules
+
+- `ctx.openui` is optional. Feature-detect it and keep the current DOM-event fallback.
+- Do not implement state, actions, queries, streaming or validation in the pack.
+- Do not import the Janus plugin or Obsidian from this repository.
+- Use `contract/mock.mjs` in tests.
+- `ctx.openui.version` is `1`. Bump it with a contract change; packs feature-detect.
+
+## Current Janus mode: local interaction
+
+Until the plugin's host integrations land, the contract runs in local mode:
+
+- `isStreaming` and `isQueryLoading` are `false`.
+- `run` supports local steps: `@Set`, `@Reset`, `@OpenUrl` and `Action([...])` of those.
+- `@ToAssistant`, `@Run`, Query and Mutation are unsupported and must be reported clearly;
+  do not advertise them in the prompt.
+- State and form values are in-memory for the block; there is no persistence across reloads.
+- Form fields, defaults and validation are local to the block.
+
+This is a capability subset of the official OpenUI standard, not a Janus-specific dialect.
+The full component names and props remain official.
+
+Not in this milestone, and not pack work:
+
+- model/agent connection and `@ToAssistant`;
+- streaming/partial rendering;
+- Query/Mutation and a tool provider;
+- persistent state across reloads;
+- a full external action policy beyond the `@OpenUrl` guard.
+
+Those are Janus host integrations. Do not implement them in this repository.
+
+## Interface
+
+```ts
+interface OpenUiRuntimeContext {
+  version: 1;
+
+  isStreaming: boolean;
+  isQueryLoading: boolean;
+
+  getState(name: string): unknown;
+  setState(name: string, value: unknown): void;
+  resetState(...names: string[]): void;
+  getStateField<T>(name: string, value?: T): StateField<T>;
+
+  run(
+    action?: ActionExpression,
+    options?: { userMessage?: string; formName?: string }
+  ): void | Promise<void>;
+
+  getFormName(): string | undefined;
+  beginForm(name: string): void;
+  endForm(): void;
+  getFieldValue(formName: string | undefined, name: string): unknown;
+  setFieldValue(
+    formName: string | undefined,
+    componentType: string | undefined,
+    name: string,
+    value: unknown,
+    shouldTriggerSaveCallback?: boolean
+  ): void;
+  setDefaultValue(args: {
+    formName?: string;
+    componentType?: string;
+    name: string;
+    existingValue: unknown;
+    defaultValue: unknown;
+    shouldTriggerSaveCallback?: boolean;
+  }): void;
+  formValidation: FormValidationContextValue | null;
+
+  markdown?: { render(text: string): string };
+  icon?: (name: string, category?: string) => string;
+  highlight?: (code: string, language: string) => string;
+  resolveAsset?: (src: string) => string;
+}
+
+interface StateField<T = unknown> {
+  name: string;
+  value: T;
+  setValue: (newValue: T) => void;
+  isReactive: boolean;
+}
+
+interface FormValidationContextValue {
+  errors: Record<string, string | undefined>;
+  getFieldError(name: string): string | undefined;
+  validateField(name: string, value: unknown, rules: ParsedRule[]): boolean;
+  registerField(name: string, rules: ParsedRule[], getValue: () => unknown): void;
+  unregisterField(name: string): void;
+  validateForm(): boolean;
+  clearFieldError(name: string): void;
+}
+```
+
+## Semantics
+
+- **`isStreaming`** — disable buttons and form controls; defer default hydration.
+- **`isQueryLoading`** — show loading state; keep the previous result visible.
+- **`getStateField`** — resolve a `$variable` binding and return a setter. `props` already
+  contain the evaluated value; use this for components that can change it.
+- **`run`** — execute an action plan. The host validates forms for primary buttons before
+  actions that can send to the assistant, run a mutation or run a custom action. Pack buttons
+  may also call `formValidation.validateForm()` themselves, matching the React pack.
+- **`beginForm` / `endForm`** — synchronous scope around rendering a form's children. While
+  inside, `getFormName()` and `formValidation` refer to that form. Always pair them with
+  `try/finally`.
+- **`getFieldValue` / `setFieldValue`** — form field store. The `componentType` is the
+  component name (for example `"Chips"`). `shouldTriggerSaveCallback` defaults to `false`;
+  set it when a user edit should be persisted.
+- **`setDefaultValue`** — hydrate a default after streaming stops, only when no value exists.
+- **`formValidation`** — request validation and display errors. It is `null` outside a form.
+- **Host bridges** — optional; feature-detect and keep a local fallback.
+  - `markdown.render` for Markdown.
+  - `icon` for Lucide/Obsidian icons.
+  - `highlight` for code highlighting.
+  - `resolveAsset` for vault image paths.
+
+## Compatibility
+
+```js
+if (ctx.openui?.version === 1) {
+  ctx.openui.run(action, { userMessage: props.label });
+} else {
+  container.dispatchEvent(new CustomEvent("janus-openui-action", {
+    bubbles: true,
+    detail: { component: "Button", props }
+  }));
+}
+```
+
+The DOM events remain the bridge for older plugins and for packs that never adopt the
+contract. Do not remove the fallback until the minimum supported Janus version provides v1.
+
+## Component mapping
+
+| Components | Contract |
+| --- | --- |
+| `Button`, `IconButton`, card-block actions | `run`, `isStreaming`, `formValidation` |
+| `Callout` | `getStateField("visible", props.visible)`; auto-dismiss with `setValue(false)` |
+| `Modal` | `getStateField("open", props.open)`; close with `setValue(false)` |
+| `Form`, `FormControl` | `beginForm`/`endForm`, `getFormName`, `formValidation` |
+| `Input`, `TextArea`, `Select`, `DatePicker`, `Slider` | `getStateField`, `formValidation`, `isStreaming` |
+| `CheckBoxGroup`, `RadioGroup`, `SwitchGroup`, `Chips`, `OptionCards` | field values, `setDefaultValue`, `formValidation`, `isStreaming` |
+| `EditableTable` | field values, `run("Save Changes", tableName)`, `isStreaming` |
+| Charts, tables, data cards | `isQueryLoading` |
+| `MarkDownRenderer`, `TextContent`, callouts | `markdown.render` |
+| `Icon`, `IconButton`, `IconText` | `icon` |
+| `CodeBlock` | `highlight` |
+| `Image`, `ImageBlock`, `ImageGallery`, card images | `resolveAsset` |
+
+Local-only behaviour (tabs, accordion, carousel, chips selection, modal close, slider display,
+editable-table cell changes) stays in `mount` and needs no contract method.
+
+## Testing
+
+Use `contract/mock.mjs`:
+
+```js
+import { createOpenUiMock } from "../contract/mock.mjs";
+
+const openui = createOpenUiMock({ state: { visible: true } });
+const field = openui.getStateField("visible", true);
+field.setValue(false);
+assert.equal(openui.getState("visible"), false);
+assert.deepEqual(openui.calls.at(-1), { method: "setState", args: ["visible", false] });
+```
+
+The mock records calls, implements a simple state/field store and validation context, and
+can simulate streaming and query loading. It is a test double, not the Janus runtime.

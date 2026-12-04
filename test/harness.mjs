@@ -48,9 +48,17 @@ export function loadRenderers(source) {
   return registrations;
 }
 
-export function createHarness(manifest, renderSource) {
+export function createHarness(manifest, renderSource, options = {}) {
   const registrations = loadRenderers(renderSource);
   const parser = createParser(librarySchema(manifest), manifest.root);
+
+  const context = () => ({
+    escape: escapeHtml,
+    formatNumber,
+    renderChildren: render,
+    config: {},
+    ...(options.openui ? { openui: options.openui } : {})
+  });
 
   const render = value => {
     if (value === null || value === undefined || typeof value === "boolean") return "";
@@ -64,12 +72,7 @@ export function createHarness(manifest, renderSource) {
     if (!renderer) {
       return `<div class="janus-openui-missing" data-component="${escapeHtml(typeName)}"></div>`;
     }
-    return renderer(props, {
-      escape: escapeHtml,
-      formatNumber,
-      renderChildren: render,
-      config: {}
-    });
+    return renderer(props, context());
   };
 
   function parse(source) {
@@ -88,5 +91,5 @@ export function createHarness(manifest, renderSource) {
     return renderTree(parse(source));
   }
 
-  return { manifest, registrations, parser, parse, renderTree, render: renderSourceText };
+  return { manifest, registrations, parser, parse, renderTree, render: renderSourceText, openui: options.openui };
 }

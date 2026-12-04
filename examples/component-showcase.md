@@ -1,6 +1,6 @@
 # Janus OpenUI component showcase
 
-This note exercises every component in the official `openui-official` pack. Each block is a normal `@openui` janus block; edit it and the note rerenders. Interactive controls work locally, but OpenUI actions, state, queries and mutations are not wired yet.
+This note exercises every component in the official `openui-official` pack. Each block is a normal `@openui` janus block; edit it and the note rerenders. Interactive controls work locally. The OpenUI runtime — state, actions, queries, streaming and validation — will live in the Janus plugin; the pack stays renderer-only.
 
 > [!info] Pack
 > Install `openui-official` under `Janus/openui/packs/openui-official`. The old `janus-test` pack must not be installed at the same time because component names are globally unique.

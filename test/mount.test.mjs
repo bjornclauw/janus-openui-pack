@@ -25,7 +25,8 @@ function mountProgram(source, prepare) {
     escape: escapeHtml,
     formatNumber,
     renderChildren: render,
-    config: {}
+    config: {},
+    ...(harness.openui ? { openui: harness.openui } : {})
   });
 
   const render = value => {

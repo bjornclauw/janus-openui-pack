@@ -3,14 +3,94 @@
 The official OpenUI component pack for the
 [Janus](https://github.com/bjornclauw/obsidian-janus) Obsidian plugin.
 
-Janus renders OpenUI Lang natively. This repository owns the official vocabulary and its
-native renderers. The Janus plugin repository owns the pack format and loader; see its
+Janus renders OpenUI Lang natively. This repository is the **renderer-only component pack**:
+it owns the official vocabulary manifest, the native renderers and the pack CSS. The Janus
+plugin repository owns parsing, validation, the pack loader, prompt assembly and the OpenUI
+runtime. See its
 [OpenUI integration guide](https://github.com/bjornclauw/obsidian-janus/blob/main/docs/openui-integration-guide.md).
 
-- No React at runtime.
-- Exact official component names and props.
-- The manifest is generated from a pinned `@openuidev/react-ui` version.
-- All 82 official components have native renderers.
+## What this repository is
+
+- The official pack for the 82-component base `openuiLibrary` from
+  `@openuidev/react-ui`, pinned in `package.json`.
+- A source tree of per-group renderers (`src/renderers/`) and styles (`src/styles/`), plus a
+  generator that writes `pack.json`, `render.js` and `style.css`.
+- A native, framework-free pack: plain classic JavaScript, no React, no runtime dependencies.
+
+## What this repository is not
+
+- Not the Janus plugin, parser, loader, prompt builder or installer.
+- Not the OpenUI runtime. State and bindings, actions, queries/mutations, streaming and form
+  validation belong to the Janus plugin.
+- Not a React project and not a copy of `@openuidev/react-ui`. React hooks and providers are
+  not copied here; the React pack is only the behaviour reference.
+- Not a place for Janus-specific component names, a reduced vocabulary or hand-edited
+  generated files.
+- Not the chat library. This pack covers the base `openuiLibrary`; `SectionBlock`,
+  `SectionItem`, `FollowUpBlock` and `FollowUpItem` from `openuiChatLibrary` are out of scope
+  unless that is explicitly decided.
+
+## Runtime boundary
+
+This repository owns native renderers, local UI behaviour and CSS only. The OpenUI runtime —
+state and bindings, actions, queries/mutations, streaming and form validation — lives in the
+Janus plugin and is built on `@openuidev/lang-core`. The full capability checklist is in the
+[OpenUI runtime contract](https://github.com/bjornclauw/obsidian-janus/blob/main/docs/openui-runtime-contract.md).
+
+The pack-facing contract **v1 is frozen** in
+[`contract/openui-runtime-v1.md`](contract/openui-runtime-v1.md). It defines the `ctx.openui`
+object (`run`, state fields, form fields, validation, streaming/loading flags and optional
+host bridges). `contract/mock.mjs` is the local test double. The React pack consumes the same
+capabilities through `@openuidev/react-lang` hooks; we mirror the capabilities, not the React
+hook code. Do not add React hooks or runtime state to this repository.
+
+The current target is **local interactive parity** with an HTML/CSS/JS widget: state fields,
+local `@Set`/`@Reset`/`@OpenUrl` actions, forms and validation. `@ToAssistant`, streaming,
+Query/Mutation and a model/tool provider are later host integrations, not pack work.
+
+## Guardrails
+
+- Edit `src/renderers/<group>.js` and `src/styles/<group>.css`. Never edit `pack.json`,
+  `render.js` or `style.css` by hand; run `npm run build` instead.
+- Do not edit `src/renderers/shared.js` for group-specific helpers or another group's files.
+  Keep helpers in your own group file.
+- Do not add `import` or `require` to renderer sources. The build concatenates them into one
+  classic script.
+- Keep the pack id `openui-official` and the root `Stack`. Do not add a second pack or a
+  second root.
+- Use exact upstream component names and props. Do not rename props or add Janus-specific
+  components.
+- Escape every text and attribute value with `ctx.escape`; never inject raw HTML.
+- Use Obsidian CSS variables only; no hardcoded colours.
+- Keep interactivity local to `mount`. Do not add a state store, action executor, query
+  transport, streaming or validation service to this repository.
+- The current DOM events are the temporary bridge until the plugin runtime lands.
+- Read `PORTING.md` before adding or changing a renderer.
+- Run `npm test`, `npm run test:note` and `npm run check` before reporting a change.
+
+## Working independently
+
+A renderer task usually does **not** need the Janus plugin source or the Obsidian API. Use:
+
+- `pack.json` for exact props and signatures;
+- `PORTING.md` for the renderer contract and source layout;
+- `contract/openui-runtime-v1.md` for the frozen `ctx.openui` contract;
+- `contract/mock.mjs` for contract tests;
+- the upstream `@openuidev/react-ui` source in `node_modules` for behaviour;
+- `npm run preview`, `npm test`, `npm run test:note` and `npm run check` for local checks.
+
+You only need the `obsidian-janus` repository when changing the pack contract, the manifest
+format, the prompt integration or runtime behaviour. If a task needs `ctx.janus`, vault
+access, the assistant, persistent state, actions, queries, streaming or validation, stop:
+that is a runtime change and belongs in `obsidian-janus`.
+
+Contract extensions are a two-repo change. Do not invent a `ctx.openui` method in this
+repository; define the contract and implement the runtime in `obsidian-janus` first, then
+update the pack renderers and tests.
+
+Real-pair integration (the actual loader, runtime and pack) is tested in `obsidian-janus`
+against a pinned pack artifact. This repository stays self-contained: it tests renderers
+against a contract mock and does not import the plugin or Obsidian.
 
 ## Install
 
@@ -28,13 +108,15 @@ native renderers. The Janus plugin repository owns the pack format and loader; s
 npm ci
 npm run build
 npm test
+npm run test:note
 npm run check
 ```
 
 `npm run build` regenerates `pack.json`, `render.js` and `style.css` from the source modules
 in `src/renderers/` and `src/styles/`. `npm run check` fails if any generated file is stale.
 `npm test` parses the generated prompt examples, renders every component with empty props,
-and exercises the mounted interactions through jsdom. `npm run test:note` parses and renders
+exercises the mounted interactions through jsdom and runs the `ctx.openui` contract mock
+tests. `npm run test:contract` runs only the contract tests. `npm run test:note` parses and renders
 `examples/component-showcase.md` and fails when a component is missing from it.
 
 `examples/component-showcase.md` is the canonical showcase note. Copy it into the vault to
@@ -64,8 +146,9 @@ Notes:
 - `LineChart` and `AreaChart` treat `natural` as `linear` until a spline is worth the code.
 - Negative bar values are clamped to zero.
 - Interactive components implement local UI only. Buttons and controls emit
-  `janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM events; Janus
-  does not run OpenUI actions, state, queries or mutations yet.
+  `janus-openui-action`, `janus-openui-change` and `janus-openui-submit` DOM events; the
+  Janus plugin runtime will consume them when it lands. The pack does not own state, actions,
+  queries, streaming or validation.
 
 ## Updating upstream
 

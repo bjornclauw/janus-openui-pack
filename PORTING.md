@@ -32,7 +32,12 @@ janus.openui.register("Tabs", {
 - `ctx.formatNumber(value)` — compact number formatting.
 - `ctx.renderChildren(value)` — render one child, an array of children, or a primitive.
 - `ctx.config` — the block config object.
-- `ctx.janus` — the Janus widget API, available in `mount` only.
+- `ctx.janus` — the Janus widget API, available in `mount` only. Do not use it for ordinary
+  component behaviour; host access belongs to the runtime.
+- `ctx.openui` — frozen v1 runtime contract in
+  [`contract/openui-runtime-v1.md`](contract/openui-runtime-v1.md): `run(action)`, state
+  fields, form fields, validation, streaming/loading flags and optional host bridges. The
+  plugin runtime is not implemented yet; feature-detect and keep the DOM-event fallback.
 
 `mount` runs after the markup is inserted. Query descendants from `container`, attach
 listeners, and return a cleanup function. Never query the whole document.
@@ -51,6 +56,39 @@ listeners, and return a cleanup function. Never query the whole document.
   `MarkDownRenderer` may render escaped paragraphs for now.
 - Interactive components get local UI behaviour only. There is no OpenUI action, state or
   Query/Mutation runtime yet.
+
+## Runtime boundary
+
+The OpenUI runtime — state and bindings, actions, queries/mutations, streaming and form
+validation — lives in the **Janus plugin**, not in this repository. This pack only renders and
+handles local UI.
+
+The pack-facing contract v1 is frozen in `contract/openui-runtime-v1.md`. Use
+`contract/mock.mjs` in tests; it implements the same interface without the plugin.
+
+Do not add React hooks, a state store, query transport or assistant integration here. The
+React pack consumes those capabilities through `@openuidev/react-lang` hooks; we mirror the
+capabilities in the native `ctx.openui` contract, not the hook code.
+
+The current DOM events are the temporary bridge. When the runtime lands, renderers call
+`ctx.openui.run(action)`, `ctx.openui.getFieldValue(...)` and similar methods instead of
+inventing their own state.
+
+### Extending the contract
+
+Do not invent a `ctx.openui` method in this repository. A new capability is a coordinated
+two-repo change:
+
+1. Define it in `obsidian-janus` (guide or decision): name, arguments, return value,
+   synchronous/asynchronous behaviour, lifecycle, error handling and trust policy.
+2. Implement it in the plugin runtime and expose it on `ctx.openui`.
+3. Update this file and the renderers that consume it; add a jsdom test.
+4. Add a plugin integration test or a showcase block that exercises the new path.
+
+Local interaction that does not need shared state stays in `mount` and needs no contract
+change: opening tabs, toggling accordions, closing modals, scrolling a carousel and similar.
+If a component needs shared state, actions, field values, validation, loading or streaming
+state, it needs the contract and the plugin runtime.
 
 ## Interactive boundary
 

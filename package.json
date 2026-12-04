@@ -9,7 +9,8 @@
     "check": "node scripts/build-pack.mjs --check",
     "check:note": "node scripts/check-note.mjs",
     "preview": "node scripts/preview.mjs",
-    "test": "node --test test/pack.test.mjs test/mount.test.mjs",
+    "test": "node --test test/pack.test.mjs test/mount.test.mjs test/contract.test.mjs",
+    "test:contract": "node --test test/contract.test.mjs",
     "test:note": "node scripts/check-note.mjs examples/component-showcase.md"
   },
   "devDependencies": {
