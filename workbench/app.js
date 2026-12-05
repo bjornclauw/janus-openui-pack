@@ -326,62 +326,36 @@ function syncFullscreenButtons() {
   for (const button of document.querySelectorAll("[data-focus]")) {
     const pane = button.dataset.focus;
     const target = paneElement(pane);
-    const active = Boolean(target && (
-      document.fullscreenElement === target
-      || target.classList.contains("is-fullscreen")
-    ));
+    const active = Boolean(target && target.classList.contains("is-fullscreen"));
     const label = `${active ? "Exit" : "Show"} ${pane === "react" ? "React" : "Pack"} fullscreen`;
     button.dataset.active = String(active);
+    button.setAttribute("aria-pressed", String(active));
     button.setAttribute("aria-label", label);
     button.title = label;
   }
 }
 
-function setFallbackFullscreen(pane) {
-  const target = paneElement(pane);
-  if (!target) return;
-  const wasActive = target.classList.contains("is-fullscreen");
+// The embedded browser may leave requestFullscreen pending without ever
+// entering fullscreen, so the pane uses a viewport overlay that always works.
+function setPaneFullscreen(pane, active) {
   for (const element of document.querySelectorAll(".tb-pane.is-fullscreen")) {
     element.classList.remove("is-fullscreen");
   }
-  document.documentElement.classList.toggle("tb-fullscreen-fallback", !wasActive);
-  if (!wasActive) target.classList.add("is-fullscreen");
+  const target = active ? paneElement(pane) : null;
+  if (target) target.classList.add("is-fullscreen");
+  document.documentElement.classList.toggle("tb-fullscreen-fallback", Boolean(target));
   syncFullscreenButtons();
 }
 
 function togglePaneFullscreen(pane) {
   const target = paneElement(pane);
   if (!target) return;
+  setPaneFullscreen(pane, !target.classList.contains("is-fullscreen"));
+}
 
-  if (document.fullscreenElement) {
-    if (document.fullscreenElement === target && document.exitFullscreen) {
-      try {
-        const result = document.exitFullscreen();
-        if (result && typeof result.catch === "function") {
-          result.catch(() => setFallbackFullscreen(pane));
-        }
-      } catch (error) {
-        setFallbackFullscreen(pane);
-      }
-    }
-    return;
-  }
-  if (target.classList.contains("is-fullscreen")) {
-    setFallbackFullscreen(pane);
-    return;
-  }
-  if (typeof target.requestFullscreen === "function") {
-    try {
-      const result = target.requestFullscreen();
-      if (result && typeof result.catch === "function") {
-        result.catch(() => setFallbackFullscreen(pane));
-      }
-    } catch (error) {
-      setFallbackFullscreen(pane);
-    }
-  } else {
-    setFallbackFullscreen(pane);
-  }
+function exitPaneFullscreen() {
+  if (!document.querySelector(".tb-pane.is-fullscreen")) return;
+  setPaneFullscreen(null, false);
 }
 
 function summaryText() {
@@ -558,6 +532,7 @@ function scheduleCompare(wait = 450) {
 }
 
 function select(name, { push = true } = {}) {
+  exitPaneFullscreen();
   const dashboardMode = state.mode === "dashboards";
   if (dashboardMode) {
     if (!dashboardFor(name)) return;
@@ -760,6 +735,7 @@ function buildDashboardList() {
 
 function setMode(mode, { target } = {}) {
   if (mode !== "components" && mode !== "dashboards") return;
+  exitPaneFullscreen();
   const changed = state.mode !== mode;
   state.mode = mode;
   refs.view.dataset.mode = mode;
@@ -915,14 +891,9 @@ refs.tabDashboards.addEventListener("click", () => setMode("dashboards"));
 for (const button of document.querySelectorAll("[data-focus]")) {
   button.addEventListener("click", () => togglePaneFullscreen(button.dataset.focus));
 }
-document.addEventListener("fullscreenchange", syncFullscreenButtons);
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
-  const target = document.querySelector(".tb-pane.is-fullscreen");
-  if (!target) return;
-  target.classList.remove("is-fullscreen");
-  document.documentElement.classList.remove("tb-fullscreen-fallback");
-  syncFullscreenButtons();
+  exitPaneFullscreen();
 });
 syncFullscreenButtons();
 
