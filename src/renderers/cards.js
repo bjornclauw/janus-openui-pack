@@ -3,19 +3,15 @@
   const J = JanusOpenUI;
 
   janus.openui.register("MetricIndicatorInline", (props, ctx) => {
-    const direction = props.trend && props.trend.direction === "down" ? "down" : "up";
-    const trend = props.trend && typeof props.trend === "object"
-      ? `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${direction === "up" ? "↑" : "↓"} ${ctx.escape(ctx.formatNumber(props.trend.value))}%</span>`
-      : "";
     const subtext = props.subtext ? `<span class="janus-openui-subtext">${ctx.escape(props.subtext)}</span>` : "";
-    return `<div class="janus-openui-metric"><strong>${ctx.escape(props.value)}</strong>${subtext}${trend}</div>`;
+    return `<div class="janus-openui-metric" data-variant="inline"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${trendMarkup(props, ctx)}${subtext}</span></div>`;
   });
 
   function trendMarkup(props, ctx) {
     if (!props.trend || typeof props.trend !== "object") return "";
     const direction = props.trend.direction === "down" ? "down" : "up";
-    const arrow = direction === "up" ? "↑" : "↓";
-    return `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${arrow} ${ctx.escape(ctx.formatNumber(props.trend.value))}%</span>`;
+    const sign = direction === "up" ? "+" : "-";
+    return `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${sign}<span class="janus-openui-trend-value">${ctx.escape(ctx.formatNumber(props.trend.value))}</span>%</span>`;
   }
 
   function subtextTone(subtextVariant, subtext) {
@@ -140,7 +136,7 @@
       ? `<s class="janus-openui-previous">${ctx.escape(props.previousValue)}</s>`
       : "";
     const subtext = props.subtext ? `<span class="janus-openui-subtext">${ctx.escape(props.subtext)}</span>` : "";
-    return `<div class="janus-openui-metric" data-variant="strikethrough"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${previous}</span>${subtext}${trendMarkup(props, ctx)}</div>`;
+    return `<div class="janus-openui-metric" data-variant="strikethrough"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${previous}${trendMarkup(props, ctx)}</span>${subtext}</div>`;
   });
 
   function idAttr(props, ctx) {

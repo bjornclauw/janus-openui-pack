@@ -2,7 +2,7 @@
 
 .janus-openui-buttons {
   display: flex;
-  gap: .5rem;
+  gap: .75rem;
   min-width: 0;
 }
 

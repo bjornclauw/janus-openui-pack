@@ -1,6 +1,7 @@
 .janus-openui-text {
   margin: 0;
   color: var(--text-normal);
+  line-height: 1.5;
 }
 
 .janus-openui-text[data-size="small"] { font-size: var(--font-ui-medium, 14px); }

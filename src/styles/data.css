@@ -2,6 +2,8 @@
   display: inline-flex;
   align-items: center;
   gap: .25rem;
+  box-sizing: border-box;
+  min-height: 1.5rem;
   width: fit-content;
   padding: .12rem .45rem;
   border: 1px solid var(--background-modifier-border);
@@ -166,7 +168,7 @@
 .janus-openui-tagblock {
   display: flex;
   flex-wrap: wrap;
-  gap: .3rem;
+  gap: .5rem;
 }
 
 .janus-openui-entity-list {

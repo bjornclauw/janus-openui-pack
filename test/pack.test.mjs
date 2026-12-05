@@ -69,8 +69,8 @@ test("KPI cards mark metrics and render trend and subtext", () => {
   const markup = harness.renderTree(tree);
   assert.match(markup, /data-kpi="true"/);
   assert.match(markup, /data-direction="row"/);
-  assert.match(markup, /↑ 12%/);
-  assert.match(markup, /↓ 8%/);
+  assert.match(markup, /\+<span class="janus-openui-trend-value">12<\/span>%/);
+  assert.match(markup, /-<span class="janus-openui-trend-value">8<\/span>%/);
   assert.match(markup, /Open items/);
 });
 

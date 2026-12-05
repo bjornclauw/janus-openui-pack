@@ -737,7 +737,7 @@ const JanusOpenUI = (() => {
         return `<div class="janus-openui-accordion-item" data-value="${ctx.escape(String(item.value ?? ""))}">` +
           `<button type="button" class="janus-openui-accordion-trigger" id="${ctx.escape(buttonId)}" aria-expanded="${open ? "true" : "false"}" aria-controls="${ctx.escape(panelId)}">` +
           `<span class="janus-openui-accordion-label">${ctx.escape(item.trigger ?? "")}</span>` +
-          `<span class="janus-openui-accordion-chevron" aria-hidden="true">▸</span></button>` +
+          `<span class="janus-openui-accordion-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></button>` +
           `<div class="janus-openui-accordion-panel" id="${ctx.escape(panelId)}" role="region" aria-labelledby="${ctx.escape(buttonId)}"${open ? "" : " hidden"}>${ctx.renderChildren(item.content)}</div></div>`;
       }).join("");
       return `<div class="janus-openui-accordion" data-accordion="${ctx.escape(base)}">${sections}</div>`;
@@ -1663,19 +1663,15 @@ const JanusOpenUI = (() => {
   const J = JanusOpenUI;
 
   janus.openui.register("MetricIndicatorInline", (props, ctx) => {
-    const direction = props.trend && props.trend.direction === "down" ? "down" : "up";
-    const trend = props.trend && typeof props.trend === "object"
-      ? `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${direction === "up" ? "↑" : "↓"} ${ctx.escape(ctx.formatNumber(props.trend.value))}%</span>`
-      : "";
     const subtext = props.subtext ? `<span class="janus-openui-subtext">${ctx.escape(props.subtext)}</span>` : "";
-    return `<div class="janus-openui-metric"><strong>${ctx.escape(props.value)}</strong>${subtext}${trend}</div>`;
+    return `<div class="janus-openui-metric" data-variant="inline"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${trendMarkup(props, ctx)}${subtext}</span></div>`;
   });
 
   function trendMarkup(props, ctx) {
     if (!props.trend || typeof props.trend !== "object") return "";
     const direction = props.trend.direction === "down" ? "down" : "up";
-    const arrow = direction === "up" ? "↑" : "↓";
-    return `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${arrow} ${ctx.escape(ctx.formatNumber(props.trend.value))}%</span>`;
+    const sign = direction === "up" ? "+" : "-";
+    return `<span class="janus-openui-trend" data-direction="${ctx.escape(direction)}">${sign}<span class="janus-openui-trend-value">${ctx.escape(ctx.formatNumber(props.trend.value))}</span>%</span>`;
   }
 
   function subtextTone(subtextVariant, subtext) {
@@ -1800,7 +1796,7 @@ const JanusOpenUI = (() => {
       ? `<s class="janus-openui-previous">${ctx.escape(props.previousValue)}</s>`
       : "";
     const subtext = props.subtext ? `<span class="janus-openui-subtext">${ctx.escape(props.subtext)}</span>` : "";
-    return `<div class="janus-openui-metric" data-variant="strikethrough"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${previous}</span>${subtext}${trendMarkup(props, ctx)}</div>`;
+    return `<div class="janus-openui-metric" data-variant="strikethrough"><span class="janus-openui-metric-row"><strong>${ctx.escape(props.value)}</strong>${previous}${trendMarkup(props, ctx)}</span>${subtext}</div>`;
   });
 
   function idAttr(props, ctx) {

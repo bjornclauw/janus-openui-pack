@@ -12,6 +12,17 @@
   min-width: 8rem;
 }
 
+.janus-openui-metric[data-variant="inline"] {
+  display: block;
+  min-width: 0;
+}
+
+.janus-openui-metric[data-variant="inline"] .janus-openui-metric-row {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem;
+}
+
 .janus-openui-metric strong {
   font-size: 1.65rem;
   line-height: 1.1;
@@ -20,7 +31,7 @@
 .janus-openui-metric-row {
   display: inline-flex;
   align-items: baseline;
-  gap: .5rem;
+  gap: .375rem;
 }
 
 .janus-openui-previous {
@@ -253,12 +264,12 @@
 .janus-openui-composite-card {
   display: flex;
   flex-direction: column;
-  gap: .4rem;
+  gap: .75rem;
   min-width: 0;
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
+  border-radius: 14px;
   background: var(--background-secondary);
-  padding: .6rem .7rem;
+  padding: .75rem;
 }
 
 .janus-openui-snippet-card {
@@ -343,16 +354,20 @@
 .janus-openui-composite-body {
   display: flex;
   flex-direction: column;
-  gap: .35rem;
+  gap: .75rem;
   min-width: 0;
 }
 
 .janus-openui-composite-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .6rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .5rem;
   margin-top: auto;
+}
+
+.janus-openui-composite-footer > * {
+  width: 100%;
 }
 
 .janus-openui-visual-card {
