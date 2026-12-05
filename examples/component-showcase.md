@@ -27,7 +27,7 @@ root = Stack([
       { src: "https://picsum.photos/seed/janus-g1/240/160", alt: "Gallery one", details: "First image" },
       { src: "https://picsum.photos/seed/janus-g2/240/160", alt: "Gallery two", details: "Second image" }
     ]),
-    CodeBlock("js", "const answer = 42;\nconsole.log(answer);")
+    CodeBlock("typescript", "// Count the answer\nconst answer: number = 42;\nconst label: string = \"answer\";\nconsole.log(label, answer);")
   ])
 ])
 ```

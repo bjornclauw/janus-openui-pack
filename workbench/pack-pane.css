@@ -15,3 +15,22 @@ body {
   font-family: var(--font-monospace);
   font-size: var(--font-smaller);
 }
+
+/* Preview host stand-in only. Janus supplies the real Prism token CSS; the
+   pack stylesheet must not contain .token colours. */
+.janus-openui-codeblock .token.keyword {
+  color: var(--color-purple);
+}
+
+.janus-openui-codeblock .token.string {
+  color: var(--color-green);
+}
+
+.janus-openui-codeblock .token.number {
+  color: var(--color-orange);
+}
+
+.janus-openui-codeblock .token.comment {
+  color: var(--text-faint);
+  font-style: italic;
+}

@@ -126,6 +126,10 @@ button for clean inspection or screenshots. Each scene lives in
 `workbench/dashboards/`; run `node scripts/check-dashboards.mjs`,
 `node scripts/check-component-coverage.mjs` or `npm test` after editing one.
 
+The workbench pack pane includes a preview-only `highlight` mock so `CodeBlock` tokens appear
+locally. It is test tooling: the real highlighter and token CSS belong to the host, and the pack
+stylesheet stays free of `.token` colours.
+
 ## Native renderer coverage
 
 All 82 components from `@openuidev/react-ui` have native renderers. `pack.json` is the
@@ -142,6 +146,8 @@ Notes:
   falls back to escaped paragraphs.
 - Icons use `ctx.openui.icon` when available; otherwise they render a glyph for common names and
   a neutral dot placeholder.
+- `CodeBlock` uses `ctx.openui.highlight` when the host provides it and otherwise escapes the
+  source. Janus owns the highlighter and token colours; the pack ships neither.
 - `LineChart` and `AreaChart` treat `natural` as `linear` until a spline is worth the code.
 - Negative bar values are clamped to zero.
 - Interactive components keep local UI live (tabs, accordion, carousel, modal, slider display,

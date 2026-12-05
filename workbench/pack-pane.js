@@ -11,6 +11,26 @@ let openui = null;
 let runtime = true;
 let iconMap = {};
 
+const HIGHLIGHT_LANGUAGES = new Set(["js", "javascript", "ts", "typescript", "json"]);
+
+// Preview-only stand-in for the host Prism bridge. Janus owns the real
+// highlighter and token CSS; the pack must not ship either.
+function highlightPreview(code, language) {
+  const text = String(code ?? "");
+  if (!HIGHLIGHT_LANGUAGES.has(String(language ?? "").toLowerCase())) return null;
+  const pattern = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(const|let|var|function|return|if|else|for|while|import|from|export|type|interface|number|string|boolean)\b|\b(\d+(?:\.\d+)?)\b/g;
+  let html = "";
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    html += escapeHtml(text.slice(last, match.index));
+    const [token, comment, string, keyword, number] = match;
+    const kind = comment ? "comment" : string ? "string" : keyword ? "keyword" : "number";
+    html += `<span class="token ${kind}">${escapeHtml(token)}</span>`;
+    last = match.index + token.length;
+  }
+  return html + escapeHtml(text.slice(last));
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => ({
     "&": "&amp;",
@@ -37,7 +57,8 @@ function createTestRuntime() {
       render: text => marked.parse(hydrateLinks(text)),
       renderInline: text => marked.parseInline(hydrateLinks(text))
     },
-    icon: name => iconMap[name] || ""
+    icon: name => iconMap[name] || "",
+    highlight: highlightPreview
   });
 }
 

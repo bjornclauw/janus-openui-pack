@@ -337,6 +337,45 @@ test("Host bridges feed Markdown, icons, highlighting and asset paths", () => {
   assert.equal(document.querySelector("img.janus-openui-image").getAttribute("src"), "app://vault/a.png");
 });
 
+test("CodeBlock inserts host token HTML unchanged and copies the original code", async () => {
+  const tokenHtml = '<span class="token keyword">const</span> answer <span class="token operator">=</span> <span class="token number">42</span>;';
+  const calls = [];
+  const openui = createOpenUiMock({
+    highlight: (code, language) => {
+      calls.push({ code, language });
+      return tokenHtml;
+    }
+  });
+  const writes = [];
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { clipboard: { writeText: async text => writes.push(text) } }
+  });
+  try {
+    const code = "const answer: number = 42;";
+    const { document } = mountProgram(`root = Stack([CodeBlock("typescript", ${JSON.stringify(code)})])`, { openui });
+
+    assert.equal(document.querySelector(".janus-openui-codeblock code").innerHTML, tokenHtml);
+    assert.deepEqual(calls, [{ code, language: "typescript" }]);
+
+    document.querySelector(".janus-openui-codeblock [data-copy]").click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(writes, [code]);
+  } finally {
+    Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
+});
+
+test("CodeBlock escapes source when the host has no highlighter", () => {
+  const { document } = mountProgram(`root = Stack([CodeBlock("typescript", "const answer = a < b && c > d;")])`);
+  const code = document.querySelector(".janus-openui-codeblock code");
+
+  assert.equal(code.textContent, "const answer = a < b && c > d;");
+  assert.equal(code.children.length, 0);
+  assert.match(code.innerHTML, /&lt; b &amp;&amp; c &gt; d/);
+});
+
 test("Chips without a runtime toggles locally and is marked", () => {
   const { document } = mountProgram(`root = Stack([
     Chips("tools", "multiple", [ChipItem("a", "A"), ChipItem("b", "B")])

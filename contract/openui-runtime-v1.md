@@ -41,8 +41,9 @@ The full component names and props remain official.
 - `beginForm`/`endForm` is captured for each child mount; the form component's own mount runs
   outside that scope.
 - `getStateField` resolves both `$name` and `name` against declared state.
-- The plugin does not provide the optional host bridges yet. Keep the local fallbacks for
-  `markdown`, `icon`, `highlight` and `resolveAsset`.
+- Janus provides the optional `highlight` bridge through Obsidian's Prism. Keep the
+  escaped-code fallback for hosts that do not. The other optional bridges (`markdown`, `icon`
+  and `resolveAsset`) are still not provided by the plugin; keep their local fallbacks.
 - A state or validation re-render replaces the block body and resets pack-local DOM state
   (open tab, modal, local selection). Focus, text selection and scroll position are restored.
   Put any state that must survive a re-render in `ctx.openui`.
