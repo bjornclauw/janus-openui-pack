@@ -7,11 +7,14 @@ const refs = {
   runtime: document.getElementById("runtime"),
   moreItems: document.getElementById("more-items"),
   imageOrientation: document.getElementById("image-orientation"),
+  tabComponents: document.getElementById("tab-components"),
+  tabDashboards: document.getElementById("tab-dashboards"),
   theme: document.getElementById("theme"),
   width: document.getElementById("width"),
   widthValue: document.getElementById("width-value"),
   fit: document.getElementById("fit"),
   guides: document.getElementById("guides"),
+  view: document.querySelector(".tb-view"),
   reactSize: document.getElementById("react-size"),
   packSize: document.getElementById("pack-size"),
   reactComponent: document.getElementById("react-component"),
@@ -19,6 +22,7 @@ const refs = {
   filter: document.getElementById("filter"),
   problems: document.getElementById("problems"),
   components: document.getElementById("components"),
+  dashboards: document.getElementById("dashboards"),
   component: document.getElementById("component"),
   status: document.getElementById("status"),
   layout: document.getElementById("layout"),
@@ -39,6 +43,8 @@ const INLINE = new Set(["Button", "IconButton", "Tag", "Icon", "ChipItem", "Opti
 
 const state = {
   fixtures: null,
+  dashboards: null,
+  mode: "components",
   selected: null,
   theme: "dark",
   runtime: true,
@@ -95,13 +101,26 @@ function rewriteImages(text) {
   );
 }
 
-function hasScalableImage(name) {
-  const program = state.fixtures && state.fixtures.programs[name];
-  return typeof program === "string" && program.includes("picsum.photos");
+function dashboardFor(name) {
+  const list = state.dashboards && Array.isArray(state.dashboards.dashboards)
+    ? state.dashboards.dashboards
+    : [];
+  return list.find(dashboard => dashboard.id === name) || null;
+}
+
+function activeKey(name = state.selected) {
+  return state.mode === "dashboards" ? `dash:${name}` : name;
 }
 
 function programFor(name) {
-  return rewriteImages(state.fixtures.programs[name]);
+  const program = state.mode === "dashboards"
+    ? (dashboardFor(name) || {}).program
+    : state.fixtures && state.fixtures.programs[name];
+  return typeof program === "string" ? rewriteImages(program) : "";
+}
+
+function hasScalableImage(name) {
+  return programFor(name).includes("picsum.photos");
 }
 
 function rewriteTree(value) {
@@ -114,8 +133,10 @@ function rewriteTree(value) {
 }
 
 function treeFor(name) {
-  const tree = state.fixtures.trees[name];
-  if (state.imageOrientation === "landscape") return tree;
+  const tree = state.mode === "dashboards"
+    ? state.dashboards && state.dashboards.trees[name]
+    : state.fixtures && state.fixtures.trees[name];
+  if (!tree || state.imageOrientation === "landscape") return tree;
   return rewriteTree(JSON.parse(JSON.stringify(tree)));
 }
 
@@ -141,6 +162,7 @@ function hasChildArrays(value) {
 }
 
 function canAddItems(name) {
+  if (state.mode === "dashboards") return false;
   return Boolean(state.fixtures && state.fixtures.trees && hasChildArrays(state.fixtures.trees[name]));
 }
 
@@ -247,10 +269,36 @@ function updateComponentSizes() {
   refs.packComponent.textContent = componentSize(refs.pack, state.selected);
 }
 
+function applyDashboardHeight() {
+  if (state.mode !== "dashboards") {
+    for (const frame of [refs.react, refs.pack]) frame.style.height = "";
+    return;
+  }
+
+  let height = 0;
+  for (const frame of [refs.react, refs.pack]) {
+    try {
+      const document = frame.contentDocument;
+      if (!document) continue;
+      height = Math.max(height, document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+    } catch (error) {
+      // Cross-frame reads can fail during navigation.
+    }
+  }
+  if (!height) return;
+  const next = `${Math.max(640, Math.min(4200, height + 24))}px`;
+  for (const frame of [refs.react, refs.pack]) {
+    if (frame.style.height !== next) frame.style.height = next;
+  }
+}
+
 let measureTimer = null;
 function scheduleMeasure(delay = 350) {
   clearTimeout(measureTimer);
-  measureTimer = setTimeout(updateComponentSizes, delay);
+  measureTimer = setTimeout(() => {
+    updateComponentSizes();
+    applyDashboardHeight();
+  }, delay);
 }
 
 function applyWidth() {
@@ -273,9 +321,14 @@ function summaryText() {
   const counts = { match: 0, diff: 0, missing: 0, error: 0 };
   let size = 0;
   let fonts = 0;
+  const dashboardMode = state.mode === "dashboards";
+  const include = key => dashboardMode ? key.startsWith("dash:") : !key.startsWith("dash:");
 
-  for (const status of state.statuses.values()) counts[status] += 1;
-  for (const result of state.results.values()) {
+  for (const [key, status] of state.statuses.entries()) {
+    if (include(key)) counts[status] += 1;
+  }
+  for (const [key, result] of state.results.entries()) {
+    if (!include(key)) continue;
     if (result.size && result.size.differs) size += 1;
     if (result.typography && result.typography.differs) fonts += 1;
   }
@@ -293,7 +346,8 @@ function updateSummary() {
 }
 
 function buttonFor(name) {
-  return [...refs.components.querySelectorAll("button")].find(button => button.dataset.name === name);
+  const root = state.mode === "dashboards" ? refs.dashboards : refs.components;
+  return [...root.querySelectorAll("button")].find(button => button.dataset.name === name);
 }
 
 function applyFilter() {
@@ -306,6 +360,13 @@ function applyFilter() {
     const matchesText = button.dataset.name.toLowerCase().includes(query)
       || (state.fixtures.contexts[button.dataset.name] || "").toLowerCase().includes(query);
     button.parentElement.hidden = !matchesText || (problemsOnly && !problem);
+  }
+
+  for (const button of refs.dashboards.querySelectorAll("button")) {
+    const dashboard = dashboardFor(button.dataset.name);
+    const matchesText = button.dataset.name.toLowerCase().includes(query)
+      || (dashboard && `${dashboard.name} ${dashboard.description}`.toLowerCase().includes(query));
+    button.parentElement.hidden = !matchesText;
   }
 }
 
@@ -330,8 +391,9 @@ function updateCard(button, result) {
 }
 
 function recordResult(name, result) {
-  state.results.set(name, result);
-  state.statuses.set(name, result.status);
+  const key = activeKey(name);
+  state.results.set(key, result);
+  state.statuses.set(key, result.status);
   updateCard(buttonFor(name), result);
 
   if (state.selected === name) {
@@ -429,16 +491,22 @@ function scheduleCompare(wait = 450) {
 }
 
 function select(name, { push = true } = {}) {
-  if (!state.fixtures || !state.fixtures.programs[name]) return;
+  const dashboardMode = state.mode === "dashboards";
+  if (dashboardMode) {
+    if (!dashboardFor(name)) return;
+  } else if (!state.fixtures || !state.fixtures.programs[name]) {
+    return;
+  }
   state.selected = name;
+  const dashboard = dashboardMode ? dashboardFor(name) : null;
 
-  refs.component.textContent = name;
+  refs.component.textContent = dashboard ? dashboard.name : name;
   refs.program.textContent = programFor(name);
   refs.imageOrientation.hidden = !hasScalableImage(name);
   updateImageOrientationButton();
   updateMoreItemsButton();
 
-  const stretch = !INLINE.has(name);
+  const stretch = dashboardMode ? true : !INLINE.has(name);
   refs.layout.dataset.layout = stretch ? "stretch" : "inline";
   refs.layout.textContent = stretch ? "should stretch" : "content width";
   for (const pane of document.querySelectorAll(".tb-pane")) {
@@ -453,17 +521,24 @@ function select(name, { push = true } = {}) {
   refs.diffSummary.textContent = "Comparing…";
   refs.differences.textContent = "";
 
-  const context = state.fixtures.contexts[name];
-  if (context) {
-    refs.context.textContent = `shown inside ${context}`;
-  } else if (name === "Slice") {
-    refs.context.textContent = "standalone data container; renders nothing by design";
+  if (dashboardMode) {
+    refs.context.textContent = dashboard.description || "";
   } else {
-    refs.context.textContent = "";
+    const context = state.fixtures.contexts[name];
+    if (context) {
+      refs.context.textContent = `shown inside ${context}`;
+    } else if (name === "Slice") {
+      refs.context.textContent = "standalone data container; renders nothing by design";
+    } else {
+      refs.context.textContent = "";
+    }
   }
 
   for (const button of refs.components.querySelectorAll("button")) {
-    button.setAttribute("aria-current", String(button.dataset.name === name));
+    button.setAttribute("aria-current", String(!dashboardMode && button.dataset.name === name));
+  }
+  for (const button of refs.dashboards.querySelectorAll("button")) {
+    button.setAttribute("aria-current", String(dashboardMode && button.dataset.name === name));
   }
 
   refs.reactLog.textContent = "—";
@@ -477,7 +552,9 @@ function select(name, { push = true } = {}) {
   scheduleCompare();
 
   if (push) {
-    history.replaceState(null, "", `#${encodeURIComponent(name)}`);
+    history.replaceState(null, "", dashboardMode
+      ? `#dashboard/${encodeURIComponent(name)}`
+      : `#${encodeURIComponent(name)}`);
     refs.component.focus?.();
   }
 }
@@ -550,7 +627,114 @@ function buildList() {
   }
 }
 
+function buildDashboardList() {
+  const dashboards = state.dashboards && Array.isArray(state.dashboards.dashboards)
+    ? state.dashboards.dashboards
+    : [];
+  refs.dashboards.textContent = "";
+
+  for (const dashboard of dashboards) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tb-card";
+    button.dataset.name = dashboard.id;
+
+    const top = document.createElement("span");
+    top.className = "tb-card-top";
+
+    const label = document.createElement("span");
+    label.className = "tb-name";
+    label.textContent = dashboard.name;
+
+    const dot = document.createElement("span");
+    dot.className = "tb-dot";
+    dot.dataset.status = "unknown";
+
+    top.append(label, dot);
+    button.appendChild(top);
+
+    if (dashboard.description) {
+      const description = document.createElement("span");
+      description.className = "tb-dashboard-desc";
+      description.textContent = dashboard.description;
+      button.appendChild(description);
+    }
+
+    const badges = document.createElement("span");
+    badges.className = "tb-card-badges";
+
+    const status = document.createElement("span");
+    status.className = "tb-mini";
+    status.dataset.badge = "status";
+    status.dataset.status = "unknown";
+    status.textContent = "—";
+
+    const size = document.createElement("span");
+    size.className = "tb-mini tb-mini-size";
+    size.dataset.badge = "size";
+    size.textContent = "size";
+    size.hidden = true;
+
+    const fonts = document.createElement("span");
+    fonts.className = "tb-mini tb-mini-fonts";
+    fonts.dataset.badge = "fonts";
+    fonts.textContent = "fonts";
+    fonts.hidden = true;
+
+    badges.append(status, size, fonts);
+    button.appendChild(badges);
+
+    button.addEventListener("click", () => setMode("dashboards", { target: dashboard.id }));
+    item.appendChild(button);
+    refs.dashboards.appendChild(item);
+  }
+}
+
+function setMode(mode, { target } = {}) {
+  if (mode !== "components" && mode !== "dashboards") return;
+  const changed = state.mode !== mode;
+  state.mode = mode;
+  refs.view.dataset.mode = mode;
+
+  refs.tabComponents.setAttribute("aria-selected", String(mode === "components"));
+  refs.tabDashboards.setAttribute("aria-selected", String(mode === "dashboards"));
+  refs.components.hidden = mode !== "components";
+  refs.dashboards.hidden = mode !== "dashboards";
+  const problemsLabel = refs.problems.closest("label");
+  if (problemsLabel) problemsLabel.hidden = mode !== "components";
+  refs.scan.hidden = mode !== "components";
+  refs.filter.placeholder = mode === "dashboards" ? "Filter dashboards" : "Filter components";
+
+  if (changed) {
+    refs.filter.value = "";
+    refs.problems.checked = false;
+  }
+  applyFilter();
+  updateSummary();
+
+  const dashboards = state.dashboards && Array.isArray(state.dashboards.dashboards)
+    ? state.dashboards.dashboards
+    : [];
+  const names = mode === "dashboards"
+    ? dashboards.map(dashboard => dashboard.id)
+    : Object.keys(state.fixtures.programs).sort((a, b) => a.localeCompare(b));
+  if (!names.length) {
+    refs.component.textContent = mode === "dashboards" ? "No dashboards yet" : "No components";
+    return;
+  }
+
+  const name = target && names.includes(target)
+    ? target
+    : names.includes(state.selected) ? state.selected : names[0];
+  select(name, { push: false });
+  history.replaceState(null, "", mode === "dashboards"
+    ? `#dashboard/${encodeURIComponent(name)}`
+    : `#${encodeURIComponent(name)}`);
+}
+
 async function scanAll() {
+  if (state.mode !== "components") return;
   if (state.scanning) {
     state.stopScan = true;
     return;
@@ -658,16 +842,28 @@ refs.guides.addEventListener("change", () => {
 refs.filter.addEventListener("input", applyFilter);
 refs.problems.addEventListener("change", applyFilter);
 refs.scan.addEventListener("click", scanAll);
+refs.tabComponents.addEventListener("click", () => setMode("components"));
+refs.tabDashboards.addEventListener("click", () => setMode("dashboards"));
 
 async function start() {
-  state.fixtures = await fetch("/api/fixtures").then(response => {
-    if (!response.ok) throw new Error(`Fixture request failed: ${response.status}`);
-    return response.json();
-  });
+  const [fixtures, dashboards] = await Promise.all([
+    fetch("/api/fixtures").then(response => {
+      if (!response.ok) throw new Error(`Fixture request failed: ${response.status}`);
+      return response.json();
+    }),
+    fetch("/api/dashboards").then(response => {
+      if (!response.ok) throw new Error(`Dashboard request failed: ${response.status}`);
+      return response.json();
+    })
+  ]);
+  state.fixtures = fixtures;
+  state.dashboards = dashboards;
   state.repeat = state.fixtures.repeat || 1;
 
   refs.source.textContent = state.fixtures.source || "";
+  refs.view.dataset.mode = state.mode;
   buildList();
+  buildDashboardList();
   applyFilter();
   updateSummary();
 
@@ -684,8 +880,15 @@ async function start() {
   }
 
   const hash = decodeURIComponent(location.hash.slice(1));
-  const fallback = Object.keys(state.fixtures.programs).sort((a, b) => a.localeCompare(b))[0];
-  select(state.fixtures.programs[hash] ? hash : fallback, { push: false });
+  const dashboardPrefix = "dashboard/";
+  const dashboardId = hash.startsWith(dashboardPrefix) ? hash.slice(dashboardPrefix.length) : "";
+  const hasDashboard = Boolean(dashboardId && state.dashboards.dashboards.some(dashboard => dashboard.id === dashboardId));
+  if (hasDashboard) {
+    setMode("dashboards", { target: dashboardId });
+  } else {
+    const fallback = Object.keys(state.fixtures.programs).sort((a, b) => a.localeCompare(b))[0];
+    select(state.fixtures.programs[hash] ? hash : fallback, { push: false });
+  }
 }
 
 start().catch(error => {

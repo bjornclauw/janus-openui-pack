@@ -225,6 +225,35 @@ test("TextArea, Select and DatePicker write their values through ctx.openui", ()
   ]);
 });
 
+test("OptionCards selection validates its rules through the form validation bridge", () => {
+  const openui = createOpenUiMock();
+  const { dom, document } = mountProgram(`root = Stack([
+    Form("check", Buttons([Button("Save")]), [
+      FormControl("Layout", OptionCards("layout", "single", [
+        OptionCard("a", "Compact", "Dense layout", null),
+        OptionCard("b", "Comfortable", "More spacing", null)
+      ], { required: true }))
+    ])
+  ])`, { openui });
+
+  const input = document.querySelector('input[name="layout"][value="a"]');
+  input.checked = true;
+  input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+
+  const validated = calls(openui, "validateField");
+  assert.ok(validated.length > 0, "the option card rules reach form validation");
+  assert.equal(validated[0].args[0], "layout");
+});
+
+test("DatePicker range label targets the From input", () => {
+  const { document } = mountProgram('root = Stack([FormControl("Window", DatePicker("window", "range"))])');
+  const label = document.querySelector("label.janus-openui-label");
+  assert.ok(label);
+  const target = document.getElementById(label.getAttribute("for"));
+  assert.ok(target, "the range label resolves to an input");
+  assert.equal(target.getAttribute("name"), "window-from");
+});
+
 test("Callout hides without a runtime and auto-dismisses a reactive binding", () => {
   const plain = mountProgram('root = Stack([Callout("info", "Title", "Body")])');
   assert.equal(plain.document.querySelector(".janus-openui-callout").getAttribute("data-openui-runtime"), "missing");
@@ -252,6 +281,18 @@ test("Modal close clears a reactive open binding", () => {
   dialog.close = () => dialog.removeAttribute("open");
   dialog.querySelector("[data-modal-close]").click();
   assert.deepEqual(calls(openui, "setState").map(call => call.args), [["open", false]]);
+});
+
+test("Modal closes on a backdrop click but not an inner click", () => {
+  const { document } = mountProgram('root = Stack([Modal("Demo", true, [TextContent("Inside")])])');
+  const dialog = document.querySelector("dialog.janus-openui-modal");
+  dialog.close = () => dialog.removeAttribute("open");
+
+  dialog.querySelector(".janus-openui-modal-title").click();
+  assert.equal(dialog.hasAttribute("open"), true, "inner clicks keep the modal open");
+
+  dialog.click();
+  assert.equal(dialog.hasAttribute("open"), false);
 });
 
 test("Card and list actions run through ctx.openui", () => {

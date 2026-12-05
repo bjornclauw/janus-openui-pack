@@ -1006,11 +1006,16 @@ const JanusOpenUI = (() => {
       const onDialogClose = () => {
         if (field && field.value !== false) field.setValue(false);
       };
+      const onBackdropClick = event => {
+        if (event.target === dialog) close();
+      };
       if (closeButton) closeButton.addEventListener("click", close);
       dialog.addEventListener("close", onDialogClose);
+      dialog.addEventListener("click", onBackdropClick);
       return () => {
         if (closeButton) closeButton.removeEventListener("click", close);
         dialog.removeEventListener("close", onDialogClose);
+        dialog.removeEventListener("click", onBackdropClick);
         if (dialog.open) dialog.close();
       };
     }
@@ -3090,7 +3095,7 @@ const JanusOpenUI = (() => {
         const from = typeof range[0] === "string" ? range[0] : "";
         const to = typeof range[1] === "string" ? range[1] : "";
         return `<div class="janus-openui-date-range" data-name="${ctx.escape(name)}"${J.runtimeMissing(ctx)}>`
-          + `<label class="janus-openui-date-part"><span>From</span><input type="date" id="${ctx.escape(id)}-from" name="${ctx.escape(name)}-from" class="janus-openui-input" data-component="DatePicker"${from ? ` value="${ctx.escape(from)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}></label>`
+          + `<label class="janus-openui-date-part"><span>From</span><input type="date" id="${ctx.escape(id)}" name="${ctx.escape(name)}-from" class="janus-openui-input" data-component="DatePicker"${from ? ` value="${ctx.escape(from)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}></label>`
           + `<label class="janus-openui-date-part"><span>To</span><input type="date" id="${ctx.escape(id)}-to" name="${ctx.escape(name)}-to" class="janus-openui-input" data-component="DatePicker"${to ? ` value="${ctx.escape(to)}"` : ""}${ruleAttrs(props.rules, ctx)}${streamingAttr(openui)}></label>`
           + `</div>`;
       }
@@ -3391,6 +3396,7 @@ const JanusOpenUI = (() => {
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
+      const validation = openui ? openui.formValidation : null;
       return eachRoot(container, ".janus-openui-option-cards", root => {
         const name = root.getAttribute("data-name") || String(props.name ?? "");
         const type = root.getAttribute("data-type") === "single" ? "single" : "multiple";
@@ -3404,7 +3410,7 @@ const JanusOpenUI = (() => {
           const values = [...root.querySelectorAll("input:checked")].map(input => input.value);
           const stored = type === "single" ? (values[0] ?? undefined) : values;
           openui.setFieldValue(formName, "OptionCards", name, stored, true);
-          validateField(openui, name, stored, props.rules);
+          validateField(validation, name, stored, props.rules);
         };
         root.addEventListener("change", onChange);
         return () => root.removeEventListener("change", onChange);

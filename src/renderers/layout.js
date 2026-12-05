@@ -349,11 +349,16 @@
       const onDialogClose = () => {
         if (field && field.value !== false) field.setValue(false);
       };
+      const onBackdropClick = event => {
+        if (event.target === dialog) close();
+      };
       if (closeButton) closeButton.addEventListener("click", close);
       dialog.addEventListener("close", onDialogClose);
+      dialog.addEventListener("click", onBackdropClick);
       return () => {
         if (closeButton) closeButton.removeEventListener("click", close);
         dialog.removeEventListener("close", onDialogClose);
+        dialog.removeEventListener("click", onBackdropClick);
         if (dialog.open) dialog.close();
       };
     }

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { dirname, extname, join, normalize, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createParser } from "@openuidev/lang-core";
 import { librarySchema } from "../test/harness.mjs";
 import { buildFixtures } from "../scripts/generate-fixtures.mjs";
@@ -25,6 +25,49 @@ function fixturesPayloadFor(repeat) {
 }
 
 const fixturePayloads = new Map([[1, fixturesPayloadFor(1)]]);
+
+const dashboardDir = join(here, "dashboards");
+
+async function loadDashboards() {
+  let files = [];
+  try {
+    files = (await readdir(dashboardDir)).filter(file => file.endsWith(".mjs")).sort();
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  const dashboards = [];
+  const trees = {};
+  for (const file of files) {
+    try {
+      const module = await import(pathToFileURL(join(dashboardDir, file)).href);
+      const dashboard = module.default;
+      if (!dashboard || typeof dashboard !== "object" || !dashboard.id || typeof dashboard.program !== "string") {
+        console.warn(`Skipping dashboard ${file}: missing id or program`);
+        continue;
+      }
+      const parsed = parser.parse(dashboard.program);
+      const errors = (parsed.meta && parsed.meta.errors ? parsed.meta.errors : [])
+        .filter(error => error.severity !== "warning");
+      if (errors.length) {
+        console.warn(`Skipping dashboard ${file}: ${errors.map(error => error.message).join("; ")}`);
+        continue;
+      }
+      dashboards.push({
+        id: dashboard.id,
+        name: dashboard.name || dashboard.id,
+        description: dashboard.description || "",
+        program: dashboard.program
+      });
+      trees[dashboard.id] = parsed.root;
+    } catch (error) {
+      console.warn(`Skipping dashboard ${file}: ${error.message}`);
+    }
+  }
+  return { dashboards, trees };
+}
+
+const dashboardPayload = JSON.stringify(await loadDashboards());
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -68,6 +111,10 @@ const server = createServer((request, response) => {
     if (!fixturePayloads.has(repeat)) fixturePayloads.set(repeat, fixturesPayloadFor(repeat));
     response.writeHead(200, { "content-type": types[".json"], "cache-control": "no-store" });
     return response.end(fixturePayloads.get(repeat));
+  }
+  if (pathname === "/api/dashboards") {
+    response.writeHead(200, { "content-type": types[".json"], "cache-control": "no-store" });
+    return response.end(dashboardPayload);
   }
   if (pathname === "/favicon.ico") {
     response.writeHead(204);

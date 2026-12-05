@@ -118,6 +118,11 @@ also expose a landscape/portrait/mixed orientation toggle, and components with c
 show **More items**, which repeats those items up to 3x so overflow controls can be exercised.
 It is dev tooling and is not part of the pack.
 
+The **Dashboards** tab renders curated multi-component programs for real audiences
+(maintenance, sales, support, executive, marketing). They use the same React/pack panes and
+the panes expand to the full dashboard height. Each preset lives in `workbench/dashboards/`;
+run `node scripts/check-dashboards.mjs` or `npm test` after editing one.
+
 ## Native renderer coverage
 
 All 82 components from `@openuidev/react-ui` have native renderers. `pack.json` is the

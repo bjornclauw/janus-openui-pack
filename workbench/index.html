@@ -39,9 +39,14 @@
 
     <main class="tb-main">
       <aside class="tb-sidebar">
+        <nav class="tb-tabs" role="tablist" aria-label="Testbench mode">
+          <button id="tab-components" type="button" class="tb-tab" role="tab" aria-selected="true">Components</button>
+          <button id="tab-dashboards" type="button" class="tb-tab" role="tab" aria-selected="false">Dashboards</button>
+        </nav>
         <input id="filter" placeholder="Filter components" autocomplete="off">
         <label class="tb-problems"><input id="problems" type="checkbox"> Structural problems only</label>
         <ol id="components"></ol>
+        <ol id="dashboards" hidden></ol>
       </aside>
 
       <section class="tb-view">
