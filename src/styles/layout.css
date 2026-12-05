@@ -135,12 +135,75 @@
   min-width: 0;
 }
 
+.janus-openui-tabs-bar {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
 .janus-openui-tabs [role="tablist"] {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   gap: .25rem;
   border-bottom: 1px solid var(--background-modifier-border);
   padding-bottom: .35rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 2rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.janus-openui-tabs [role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+
+.janus-openui-tabs-scroll {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.janus-openui-tabs-scroll[hidden] {
+  display: none;
+}
+
+.janus-openui-tabs-scroll[data-tabs-prev] {
+  left: 0;
+}
+
+.janus-openui-tabs-scroll[data-tabs-next] {
+  right: 0;
+}
+
+.janus-openui-tabs-scroll:hover {
+  color: var(--text-normal);
+  background: var(--background-secondary);
+}
+
+.janus-openui-tabs-scroll:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.janus-openui-tabs-scroll svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .janus-openui-tabs [role="tab"] {
@@ -153,6 +216,11 @@
   font-size: var(--font-ui-medium, 14px);
   padding: .3rem .6rem;
   cursor: pointer;
+  flex-shrink: 0;
+  max-width: 232px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .janus-openui-tabs [role="tab"]:hover {
@@ -300,6 +368,7 @@
   flex-direction: column;
   gap: .4rem;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .janus-openui-carousel-track {
@@ -316,6 +385,22 @@
 
 .janus-openui-carousel-track::-webkit-scrollbar {
   display: none;
+}
+
+/* Edge fades mirror the upstream 40px masks; toggled from the scroll logic. */
+.janus-openui-carousel-track.janus-openui-carousel-mask-left.janus-openui-carousel-mask-right {
+  mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent);
+}
+
+.janus-openui-carousel-track.janus-openui-carousel-mask-left:not(.janus-openui-carousel-mask-right) {
+  mask-image: linear-gradient(to right, transparent, black 40px, black);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black);
+}
+
+.janus-openui-carousel-track.janus-openui-carousel-mask-right:not(.janus-openui-carousel-mask-left) {
+  mask-image: linear-gradient(to left, transparent, black 40px, black);
+  -webkit-mask-image: linear-gradient(to left, transparent, black 40px, black);
 }
 
 .janus-openui-carousel-button {
@@ -368,16 +453,36 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  flex: 0 0 min(100%, 20rem);
+  flex: 0 0 min(100%, 17.5rem);
   scroll-snap-align: start;
   min-width: 0;
   min-height: 7rem;
+}
+
+/* Narrow containers fall back to the 248px upstream breakpoint. */
+@container (max-width: 400px) {
+  .janus-openui-carousel .janus-openui-carousel-slide {
+    flex: 0 0 min(100%, 15.5rem);
+  }
+}
+
+@media (max-width: 400px) {
+  .janus-openui-carousel .janus-openui-carousel-slide {
+    flex: 0 0 min(100%, 15.5rem);
+  }
 }
 
 .janus-openui-carousel[data-variant="card"] .janus-openui-carousel-slide {
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m, 8px);
   background: var(--background-secondary);
+  padding: .75rem;
+}
+
+.janus-openui-carousel[data-variant="sunk"] .janus-openui-carousel-slide {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary);
   padding: .75rem;
 }
 
@@ -389,6 +494,13 @@
   color: var(--text-normal);
   padding: 0;
   max-width: calc(100% - 2rem);
+}
+
+/* Author display:flex would beat the UA dialog:not([open]) rule, so scope to open. */
+.janus-openui-modal[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
 }
 
 .janus-openui-modal[data-size="sm"] {
@@ -415,6 +527,7 @@
   gap: .5rem;
   padding: .75rem 1rem;
   border-bottom: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
 }
 
 .janus-openui-modal-title {
@@ -441,6 +554,9 @@
 
 .janus-openui-modal-body {
   padding: 1rem;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .janus-openui-accordion-label {

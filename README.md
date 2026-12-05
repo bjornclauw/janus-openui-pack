@@ -113,8 +113,10 @@ component and the page renders its generated fixture twice: the real `@openuidev
 component on the left, the pack on the right. The event panes show what each side did; the
 runtime toggle renders the pack without `ctx.openui` so you can see the inert markers. The
 sidebar shows a structural status per component, **Scan all** compares the whole vocabulary,
-and the differences panel lists text, controls, counts and images that differ. It is dev
-tooling and is not part of the pack.
+and the differences panel lists text, controls, counts and images that differ. Image fixtures
+also expose a landscape/portrait/mixed orientation toggle, and components with child items
+show **More items**, which repeats those items up to 3x so overflow controls can be exercised.
+It is dev tooling and is not part of the pack.
 
 ## Native renderer coverage
 

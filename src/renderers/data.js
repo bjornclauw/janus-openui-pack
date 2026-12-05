@@ -15,24 +15,157 @@
     return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, props.category)}</span>`;
   });
 
-  janus.openui.register("Table", (props, ctx) => {
-    const columns = J.records(props.columns);
-    if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
-    const data = columns.map(column => Array.isArray(column.data) ? column.data : column.data == null ? [] : [column.data]);
-    const rows = Math.max(...data.map(column => column.length), 0);
-    const head = columns.map(column =>
-      `<th scope="col" data-type="${column.type === "number" ? "number" : "string"}">${ctx.escape(column.label)}</th>`
-    ).join("");
-    let body = "";
-    for (let row = 0; row < rows; row += 1) {
-      body += `<tr>${data.map((column, index) => {
-        const cell = column[row];
-        const type = columns[index].type === "number" ? "number" : "string";
-        const content = cell && typeof cell === "object" ? ctx.renderChildren(cell) : ctx.escape(cell ?? "");
-        return `<td data-type="${type}">${content}</td>`;
-      }).join("")}</tr>`;
+  // Static chevrons for the scroll controls, matching React's icon buttons.
+  function tableScrollIcon(direction) {
+    const path = direction === "prev" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5";
+    return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+  }
+
+  function tableScrollTargets(container) {
+    const wraps = [];
+    if (!container || typeof container.querySelectorAll !== "function") return wraps;
+    if (container.classList && container.classList.contains("janus-openui-table-wrap")) wraps.push(container);
+    container.querySelectorAll(".janus-openui-table-wrap").forEach(wrap => {
+      if (wraps.indexOf(wrap) < 0) wraps.push(wrap);
+    });
+    return wraps;
+  }
+
+  function attachTableScroll(container) {
+    const wraps = tableScrollTargets(container).filter(wrap => wrap.querySelector(".janus-openui-table-scroller"));
+    if (!wraps.length) return undefined;
+    const cleanups = [];
+    wraps.forEach(wrap => {
+      const scroller = wrap.querySelector(".janus-openui-table-scroller");
+      if (!scroller) return;
+      let prev = null;
+      let next = null;
+
+      function createButtons() {
+        if (prev && next) return;
+        const doc = wrap.ownerDocument;
+        const make = (direction, label) => {
+          const button = doc.createElement("button");
+          button.type = "button";
+          button.className = `janus-openui-table-scroll janus-openui-table-scroll-${direction}`;
+          button.setAttribute("data-scroll", direction);
+          button.setAttribute("aria-label", label);
+          button.hidden = true;
+          button.innerHTML = tableScrollIcon(direction);
+          return button;
+        };
+        prev = make("prev", "Scroll left");
+        next = make("next", "Scroll right");
+        wrap.insertBefore(next, scroller);
+        wrap.insertBefore(prev, next);
+        prev.addEventListener("click", onPrev);
+        next.addEventListener("click", onNext);
+      }
+
+      function columnLefts() {
+        const cells = scroller.querySelectorAll("thead th");
+        if (!cells.length) return [];
+        const base = scroller.getBoundingClientRect().left;
+        const lefts = [];
+        cells.forEach(cell => {
+          lefts.push(Math.max(0, Math.round(cell.getBoundingClientRect().left - base + scroller.scrollLeft)));
+        });
+        return Array.from(new Set(lefts)).sort((a, b) => a - b);
+      }
+
+      function update() {
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        const scrollable = max > 1;
+        wrap.setAttribute("data-scrollable", scrollable ? "true" : "false");
+        if (!scrollable) {
+          if (prev) prev.hidden = true;
+          if (next) next.hidden = true;
+          return;
+        }
+        createButtons();
+        prev.hidden = false;
+        next.hidden = false;
+        prev.disabled = scroller.scrollLeft <= 1;
+        next.disabled = scroller.scrollLeft >= max - 1;
+      }
+
+      function scrollStep(direction) {
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        const lefts = columnLefts();
+        if (!lefts.length) {
+          try {
+            scroller.scrollBy({ left: direction * scroller.clientWidth, behavior: "smooth" });
+          } catch (err) {
+            scroller.scrollLeft += direction * scroller.clientWidth;
+          }
+          return;
+        }
+        const current = scroller.scrollLeft;
+        let target;
+        if (direction > 0) {
+          const found = lefts.find(left => left > current + 1);
+          target = typeof found === "number" ? found : max;
+        } else {
+          const before = lefts.filter(left => left < current - 1);
+          target = before.length ? before[before.length - 1] : 0;
+        }
+        const clamped = Math.max(0, Math.min(target, max));
+        try {
+          scroller.scrollTo({ left: clamped, behavior: "smooth" });
+        } catch (err) {
+          scroller.scrollLeft = clamped;
+        }
+      }
+
+      function onPrev() { scrollStep(-1); }
+      function onNext() { scrollStep(1); }
+      scroller.addEventListener("scroll", update);
+      const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+      if (observer) observer.observe(scroller);
+      update();
+
+      cleanups.push(() => {
+        if (prev) {
+          prev.removeEventListener("click", onPrev);
+          prev.remove();
+        }
+        if (next) {
+          next.removeEventListener("click", onNext);
+          next.remove();
+        }
+        scroller.removeEventListener("scroll", update);
+        if (observer) observer.disconnect();
+      });
+    });
+    if (!cleanups.length) return undefined;
+    return function cleanup() {
+      cleanups.forEach(fn => fn());
+    };
+  }
+
+  janus.openui.register("Table", {
+    render(props, ctx) {
+      const columns = J.records(props.columns);
+      if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
+      const data = columns.map(column => Array.isArray(column.data) ? column.data : column.data == null ? [] : [column.data]);
+      const rows = Math.max(...data.map(column => column.length), 0);
+      const head = columns.map(column =>
+        `<th scope="col" data-type="${column.type === "number" ? "number" : "string"}">${ctx.escape(column.label)}</th>`
+      ).join("");
+      let body = "";
+      for (let row = 0; row < rows; row += 1) {
+        body += `<tr>${data.map((column, index) => {
+          const cell = column[row];
+          const type = columns[index].type === "number" ? "number" : "string";
+          const content = cell && typeof cell === "object" ? ctx.renderChildren(cell) : ctx.escape(cell ?? "");
+          return `<td data-type="${type}">${content}</td>`;
+        }).join("")}</tr>`;
+      }
+      return `<div class="janus-openui-table-wrap" data-scrollable="false"><div class="janus-openui-table-scroller"><table class="janus-openui-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+    },
+    mount(container) {
+      return attachTableScroll(container);
     }
-    return `<div class="janus-openui-table-wrap"><table class="janus-openui-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   });
 
   janus.openui.register("Col", () => "");
@@ -187,11 +320,13 @@
         return `<tr>${cells}</tr>`;
       }).join("");
       const name = tableName ? ` data-name="${ctx.escape(tableName)}"` : "";
-      return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}${J.runtimeMissing(ctx)}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      return `<div class="janus-openui-table-wrap janus-openui-table-wrap-editable"${name}${J.runtimeMissing(ctx)}>` +
+        `<div class="janus-openui-table-scroller"><table class="janus-openui-table janus-openui-editable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
     },
     mount(container, props, ctx) {
+      const scrollCleanup = attachTableScroll(container);
       const openui = ctx && ctx.openui;
-      if (!openui) return undefined;
+      if (!openui) return scrollCleanup;
 
       const columns = Array.isArray(props.columns)
         ? props.columns.filter(column => column && typeof column === "object")
@@ -225,6 +360,7 @@
       container.addEventListener("change", onChange);
       return function cleanup() {
         container.removeEventListener("change", onChange);
+        if (scrollCleanup) scrollCleanup();
       };
     }
   });

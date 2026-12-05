@@ -95,7 +95,9 @@ const JanusOpenUI = (() => {
     const max = Math.max(1, Number(maxValue) || 1);
     const values = tickValues(0, max, count);
     if (!values.length || values[0] !== 0) values.unshift(0);
-    return { max: values[values.length - 1] || max, values };
+    // React keeps the data maximum as the scale domain while the nice ticks
+    // may stop below it (e.g. max 14 renders ticks 0, 5, 10).
+    return { max, values };
   }
 
   function formatPercent(value, total) {
@@ -121,8 +123,10 @@ const JanusOpenUI = (() => {
     return { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline: top + plotHeight };
   }
 
-  function yAxis(chart, values, ctx) {
-    const max = values[values.length - 1] || 1;
+  function yAxis(chart, values, ctx, maxValue) {
+    const max = Number.isFinite(maxValue) && maxValue > 0
+      ? maxValue
+      : values[values.length - 1] || 1;
     return values.map((value, index) => {
       const y = chart.baseline - (value / max) * chart.plotHeight;
       return `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`

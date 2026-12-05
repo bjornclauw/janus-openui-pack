@@ -114,6 +114,16 @@ test("array props generate several entries", () => {
   }
 });
 
+test("gallery fixtures carry enough images for show-all", () => {
+  const gallery = findNode(harness.parse(fixtures.programs.ImageGallery), "ImageGallery");
+  assert.ok(gallery.props.images.length >= 8, "ImageGallery has fewer than eight images");
+
+  for (const name of ["ContextCardBlock", "VisualCardBlock"]) {
+    const block = findNode(harness.parse(fixtures.programs[name]), name);
+    assert.ok(block.props.items.length >= 8, `${name} has fewer than eight items`);
+  }
+});
+
 test("nested entries get several elements", () => {
   const carousel = findNode(harness.parse(fixtures.programs.Carousel), "Carousel");
   assert.ok(carousel.props.children.length >= 2, "Carousel has fewer than two slides");
@@ -146,6 +156,19 @@ test("nested entries get several elements", () => {
   for (const set of scatter.props.datasets) {
     assert.ok(set.props.points.length >= 2, "a ScatterSeries has fewer than two points");
   }
+});
+
+test("repeating child arrays multiplies container items only", () => {
+  const repeated = buildFixtures(manifest, { repeat: 2 });
+
+  const gallery = findNode(harness.parse(repeated.programs.ImageGallery), "ImageGallery");
+  assert.equal(gallery.props.images.length, 16);
+
+  const table = findNode(harness.parse(repeated.programs.Table), "Table");
+  assert.equal(table.props.columns.length, 12);
+
+  const bar = findNode(harness.parse(repeated.programs.BarChart), "BarChart");
+  assert.equal(bar.props.labels.length, 8, "simple chart labels are not repeated");
 });
 
 test("the committed fixtures file is current", () => {

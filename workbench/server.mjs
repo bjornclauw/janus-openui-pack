@@ -4,6 +4,7 @@ import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createParser } from "@openuidev/lang-core";
 import { librarySchema } from "../test/harness.mjs";
+import { buildFixtures } from "../scripts/generate-fixtures.mjs";
 import { buildReactPane } from "./build.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -14,11 +15,16 @@ const manifest = JSON.parse(await readFile(join(root, "pack.json"), "utf8"));
 const fixtures = JSON.parse(await readFile(join(here, "fixtures.json"), "utf8"));
 const parser = createParser(librarySchema(manifest), manifest.root);
 
-const trees = {};
-for (const [name, program] of Object.entries(fixtures.programs)) {
-  trees[name] = parser.parse(program).root;
+function fixturesPayloadFor(repeat) {
+  const source = repeat === 1 ? fixtures : buildFixtures(manifest, { repeat });
+  const trees = {};
+  for (const [name, program] of Object.entries(source.programs)) {
+    trees[name] = parser.parse(program).root;
+  }
+  return JSON.stringify({ ...source, trees, repeat });
 }
-const fixturesPayload = JSON.stringify({ ...fixtures, trees });
+
+const fixturePayloads = new Map([[1, fixturesPayloadFor(1)]]);
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -58,8 +64,10 @@ const server = createServer((request, response) => {
 
   if (pathname === "/") return sendFile(response, join(here, "index.html"));
   if (pathname === "/api/fixtures") {
+    const repeat = Math.max(1, Math.min(3, Math.round(Number(url.searchParams.get("repeat")) || 1)));
+    if (!fixturePayloads.has(repeat)) fixturePayloads.set(repeat, fixturesPayloadFor(repeat));
     response.writeHead(200, { "content-type": types[".json"], "cache-control": "no-store" });
-    return response.end(fixturesPayload);
+    return response.end(fixturePayloads.get(repeat));
   }
   if (pathname === "/favicon.ico") {
     response.writeHead(204);

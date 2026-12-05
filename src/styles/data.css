@@ -59,7 +59,7 @@
   height: 1em;
   flex: 0 0 auto;
   color: currentColor;
-  font-size: .9em;
+  font-size: 1em;
   line-height: 1;
 }
 
@@ -73,7 +73,55 @@
 }
 
 .janus-openui-table-wrap {
-  overflow-x: auto;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 14px;
+}
+
+.janus-openui-table-scroller {
+  overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.janus-openui-table-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.janus-openui-table-scroll {
+  position: absolute;
+  top: .5rem;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.janus-openui-table-wrap[data-scrollable="true"] .janus-openui-table-scroll:not(:disabled) {
+  display: inline-flex;
+}
+
+.janus-openui-table-scroll:disabled {
+  display: none;
+}
+
+.janus-openui-table-scroll-prev {
+  left: .5rem;
+}
+
+.janus-openui-table-scroll-next {
+  right: .5rem;
 }
 
 .janus-openui-table {
@@ -84,11 +132,16 @@
 
 .janus-openui-table th,
 .janus-openui-table td {
-  padding: .35rem .5rem;
+  padding: .75rem;
   border-bottom: 1px solid var(--background-modifier-border);
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
+  line-height: 1.5;
+}
+
+.janus-openui-table:not(.janus-openui-editable) tbody tr:nth-child(even) {
+  background: var(--background-secondary);
 }
 
 .janus-openui-table th {
@@ -208,10 +261,15 @@
 
 .janus-openui-list-media {
   flex: 0 0 auto;
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: var(--radius-s, 4px);
   object-fit: cover;
+}
+
+.janus-openui-list[data-size="small"] .janus-openui-list-media {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .janus-openui-list-media-empty {
@@ -246,8 +304,31 @@
   gap: .45rem;
 }
 
+.janus-openui-table.janus-openui-editable th {
+  height: 3rem;
+  padding: .5rem .75rem;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--background-modifier-border);
+  background: color-mix(in srgb, var(--text-normal) 4%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.janus-openui-table.janus-openui-editable th:last-child,
+.janus-openui-table.janus-openui-editable td:last-child {
+  border-inline-end: 0;
+}
+
 .janus-openui-table.janus-openui-editable td {
-  white-space: normal;
+  height: 3rem;
+  padding: 0 .5rem;
+  border-inline-end: 1px solid var(--background-modifier-border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.janus-openui-table-wrap-editable {
+  border-radius: 14px 14px 0 0;
 }
 
 .janus-openui-editable-input {

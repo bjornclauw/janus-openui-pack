@@ -253,24 +253,48 @@
 }
 
 .janus-openui-option-cards {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.janus-openui-option-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: .5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@container (max-width: 48rem) {
+  .janus-openui-option-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .janus-openui-option-grid > .janus-openui-option-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 30rem) {
+  .janus-openui-option-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .janus-openui-option-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: .2rem;
-  padding: .55rem .65rem;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: .625rem;
   border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
-  background: var(--background-primary);
+  border-radius: 14px;
+  background: transparent;
   color: var(--text-normal);
   text-align: left;
   cursor: pointer;
-  min-width: 0;
+  transition: border-color .16s ease-out, background-color .16s ease-out;
 }
 
 .janus-openui-option-card input {
@@ -282,7 +306,7 @@
 
 .janus-openui-option-card:has(input:checked) {
   border-color: var(--interactive-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  background: var(--background-secondary);
 }
 
 .janus-openui-option-card:has(input:focus-visible) {
@@ -291,32 +315,72 @@
 }
 
 .janus-openui-option-card:has(input:disabled) {
-  opacity: .55;
-  cursor: default;
+  opacity: .5;
+  cursor: not-allowed;
 }
 
 .janus-openui-option-content {
   display: flex;
   flex-direction: column;
-  gap: .2rem;
+  align-items: flex-start;
+  gap: .75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.janus-openui-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
   min-width: 0;
 }
 
 .janus-openui-option-title {
   font-weight: 600;
-  font-size: var(--font-ui-medium, 14px);
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .janus-openui-option-subtitle {
-  font-size: var(--font-ui-medium, 14px);
+  font-size: var(--font-ui-small, 13px);
   color: var(--text-muted);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .janus-openui-option-media {
   display: inline-flex;
-  margin-bottom: .15rem;
+  flex-shrink: 0;
   color: var(--text-muted);
+}
+
+.janus-openui-option-media[data-media="icon"] {
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+}
+
+.janus-openui-option-media[data-media="image"] {
+  width: 4.5rem;
+  height: 4.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+}
+
+.janus-openui-option-media[data-media="image"] .janus-openui-image-frame {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.janus-openui-option-media[data-media="image"] img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .janus-openui-label,

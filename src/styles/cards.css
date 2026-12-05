@@ -93,17 +93,18 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s);
   background: var(--background-modifier-hover);
-  padding: .3rem;
   color: var(--text-muted);
 }
 
-.janus-openui-mediaicon[data-icon-size="xs"] { font-size: .75em; }
-.janus-openui-mediaicon[data-icon-size="s"] { font-size: .85em; }
-.janus-openui-mediaicon[data-icon-size="l"] { font-size: 1.15em; }
-.janus-openui-mediaicon[data-icon-size="xl"] { font-size: 1.3em; }
+.janus-openui-mediaicon .janus-openui-icon {
+  font-size: 1rem;
+}
 
 .janus-openui-mediaicon[data-icon-variant="info"] { color: var(--color-blue); }
 .janus-openui-mediaicon[data-icon-variant="success"] { color: var(--color-green); }
@@ -155,7 +156,8 @@
 
 .janus-openui-bannerimage {
   width: 100%;
-  max-height: 10rem;
+  height: 11.25rem;
+  max-height: 11.25rem;
   border-radius: var(--radius-s);
   object-fit: cover;
 }
@@ -359,7 +361,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: .6rem;
-  min-height: 12rem;
+  min-height: 17.5rem;
   overflow: hidden;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
@@ -369,6 +371,11 @@
 .janus-openui-visual-card[data-bg-image="true"] {
   background-size: cover;
   background-position: center;
+  transition: transform .25s ease;
+}
+
+.janus-openui-visual-card[data-bg-image="true"]:hover {
+  transform: scale(1.04);
 }
 
 .janus-openui-visual-top,

@@ -98,7 +98,9 @@ const JanusOpenUI = (() => {
     const max = Math.max(1, Number(maxValue) || 1);
     const values = tickValues(0, max, count);
     if (!values.length || values[0] !== 0) values.unshift(0);
-    return { max: values[values.length - 1] || max, values };
+    // React keeps the data maximum as the scale domain while the nice ticks
+    // may stop below it (e.g. max 14 renders ticks 0, 5, 10).
+    return { max, values };
   }
 
   function formatPercent(value, total) {
@@ -124,8 +126,10 @@ const JanusOpenUI = (() => {
     return { width, height, left, right, top, bottom, plotWidth, plotHeight, baseline: top + plotHeight };
   }
 
-  function yAxis(chart, values, ctx) {
-    const max = values[values.length - 1] || 1;
+  function yAxis(chart, values, ctx, maxValue) {
+    const max = Number.isFinite(maxValue) && maxValue > 0
+      ? maxValue
+      : values[values.length - 1] || 1;
     return values.map((value, index) => {
       const y = chart.baseline - (value / max) * chart.plotHeight;
       return `<line class="janus-openui-grid${index === 0 ? " janus-openui-grid-zero" : ""}" x1="${chart.left}" y1="${y.toFixed(1)}" x2="${chart.width - chart.right}" y2="${y.toFixed(1)}"/>`
@@ -622,12 +626,33 @@ const JanusOpenUI = (() => {
       const panels = items.map((item, index) =>
         `<div role="tabpanel" id="${ctx.escape(`${base}-panel-${index}`)}" aria-labelledby="${ctx.escape(`${base}-tab-${index}`)}"${index === 0 ? "" : " hidden"}>${ctx.renderChildren(item.content)}</div>`
       ).join("");
-      return `<div class="janus-openui-tabs" data-tabs="${ctx.escape(base)}"><div role="tablist" aria-label="Tabs">${tabs}</div>${panels}</div>`;
+      return `<div class="janus-openui-tabs" data-tabs="${ctx.escape(base)}"><div class="janus-openui-tabs-bar"><button type="button" class="janus-openui-tabs-scroll" data-tabs-prev hidden aria-label="Scroll tabs left">${carouselIcon(ctx, "chevron-left")}</button><div role="tablist" aria-label="Tabs">${tabs}</div><button type="button" class="janus-openui-tabs-scroll" data-tabs-next hidden aria-label="Scroll tabs right">${carouselIcon(ctx, "chevron-right")}</button></div>${panels}</div>`;
     },
     mount(container, props, ctx) {
+      const list = container.querySelector('[role="tablist"]');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
       const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+      const prev = container.querySelector("[data-tabs-prev]");
+      const next = container.querySelector("[data-tabs-next]");
       if (!tabs.length) return () => {};
+      function reveal(index) {
+        const tab = tabs[index];
+        if (!tab) return;
+        const left = tab.offsetLeft - (list ? list.clientWidth / 2 : 0) + tab.offsetWidth / 2;
+        if (list && typeof list.scrollTo === "function") {
+          try {
+            list.scrollTo({ left, behavior: "smooth" });
+          } catch (error) {
+            // Older DOM implementations may not accept an options argument.
+          }
+        } else if (typeof tab.scrollIntoView === "function") {
+          try {
+            tab.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+          } catch (error) {
+            // Older DOM implementations may not accept an options argument.
+          }
+        }
+      }
       function select(index) {
         tabs.forEach((tab, tabIndex) => {
           const selected = tabIndex === index;
@@ -638,32 +663,62 @@ const JanusOpenUI = (() => {
           if (panelIndex === index) panel.removeAttribute("hidden");
           else panel.setAttribute("hidden", "");
         });
+        reveal(index);
       }
       function onClick(event) {
         select(tabs.indexOf(event.currentTarget));
       }
       function onKeyDown(event) {
         const current = tabs.indexOf(event.currentTarget);
-        let next = -1;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % tabs.length;
-        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current - 1 + tabs.length) % tabs.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabs.length - 1;
-        if (next >= 0) {
+        let target = -1;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") target = (current + 1) % tabs.length;
+        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") target = (current - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") target = 0;
+        else if (event.key === "End") target = tabs.length - 1;
+        if (target >= 0) {
           event.preventDefault();
-          select(next);
-          tabs[next].focus();
+          select(target);
+          tabs[target].focus();
         }
       }
       tabs.forEach(tab => {
         tab.addEventListener("click", onClick);
         tab.addEventListener("keydown", onKeyDown);
       });
+      function scrollTabs(direction) {
+        if (!list) return;
+        list.scrollBy({ left: direction * 120, behavior: "smooth" });
+      }
+      const onPrev = () => scrollTabs(-1);
+      const onNext = () => scrollTabs(1);
+      function updateScroll() {
+        if (!list) return;
+        const max = list.scrollWidth - list.clientWidth;
+        const canLeft = list.scrollLeft > 1;
+        const canRight = max > 1 && list.scrollLeft < max - 1;
+        if (prev) prev.hidden = !canLeft;
+        if (next) next.hidden = !canRight;
+      }
+      updateScroll();
+      if (prev) prev.addEventListener("click", onPrev);
+      if (next) next.addEventListener("click", onNext);
+      if (list) list.addEventListener("scroll", updateScroll, { passive: true });
+      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(updateScroll) : null;
+      if (resize && list) resize.observe(list);
+      const mutation = typeof MutationObserver === "function"
+        ? new MutationObserver(updateScroll)
+        : null;
+      if (mutation && list) mutation.observe(list, { childList: true, subtree: true });
       return () => {
         tabs.forEach(tab => {
           tab.removeEventListener("click", onClick);
           tab.removeEventListener("keydown", onKeyDown);
         });
+        if (prev) prev.removeEventListener("click", onPrev);
+        if (next) next.removeEventListener("click", onNext);
+        if (list) list.removeEventListener("scroll", updateScroll);
+        if (resize) resize.disconnect();
+        if (mutation) mutation.disconnect();
       };
     }
   });
@@ -789,8 +844,12 @@ const JanusOpenUI = (() => {
 
       function update() {
         const max = track.scrollWidth - track.clientWidth;
-        show(prev, track.scrollLeft > 1);
-        show(next, max > 1 && track.scrollLeft < max - 1);
+        const canLeft = track.scrollLeft > 1;
+        const canRight = max > 1 && track.scrollLeft < max - 1;
+        show(prev, canLeft);
+        show(next, canRight);
+        track.classList.toggle("janus-openui-carousel-mask-left", canLeft);
+        track.classList.toggle("janus-openui-carousel-mask-right", canRight);
       }
 
       update();
@@ -958,33 +1017,249 @@ const JanusOpenUI = (() => {
       return `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div>`;
     }
     const src = J.resolveAsset(ctx, props.src);
-    return `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
+    return `<span class="janus-openui-image-frame"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></span>`;
   });
 
   janus.openui.register("ImageBlock", (props, ctx) => {
     if (!props.src) {
       const label = props.alt ? ctx.escape(props.alt) : "Image";
-      return `<figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure>`;
+      return `<div class="janus-openui-image-block-frame"><figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure></div>`;
     }
     const src = J.resolveAsset(ctx, props.src);
-    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure>`;
+    const backdrop = ` style="--janus-openui-image-bg:url('${ctx.escape(src)}')"`;
+    return `<div class="janus-openui-image-block-frame"><figure class="janus-openui-image-block"${backdrop}><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure></div>`;
   });
 
-  janus.openui.register("ImageGallery", (props, ctx) => {
-    const images = Array.isArray(props.images) ? props.images : [];
-    const items = images
-      .filter(item => item && typeof item === "object")
-      .map(item => {
+  janus.openui.register("ImageGallery", {
+    render(props, ctx) {
+      const images = Array.isArray(props.images)
+        ? props.images.filter(item => item && typeof item === "object")
+        : [];
+      const visible = images.slice(0, 5);
+
+      const cell = (item, index) => {
         const alt = item.alt ?? "";
         const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
         const src = J.resolveAsset(ctx, item.src);
         const visual = item.src
           ? `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
           : `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(alt || "Image")}">${ctx.escape(alt || "Image")}</div>`;
-        return `<figure class="janus-openui-gallery-item"${details}>${visual}</figure>`;
-      })
-      .join("");
-    return `<div class="janus-openui-gallery">${items}</div>`;
+        return `<figure class="janus-openui-gallery-item" data-gallery-index="${index}"${details}>${visual}</figure>`;
+      };
+
+      const items = visible.map(cell).join("");
+      const showAll = images.length > 5
+        ? `<button type="button" class="janus-openui-gallery-show-all" data-gallery-show-all>Show All</button>`
+        : "";
+      const thumbs = images.map((item, index) => {
+        const alt = item.alt ?? "";
+        const src = J.resolveAsset(ctx, item.src);
+        const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
+        const visual = item.src
+          ? `<img src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
+          : "";
+        return `<button type="button" class="janus-openui-gallery-thumb" data-gallery-thumb="${index}"${details} aria-label="${ctx.escape(`Show image ${index + 1}`)}">${visual}</button>`;
+      }).join("");
+
+      const first = images[0] || {};
+      const firstSrc = first.src ? J.resolveAsset(ctx, first.src) : "";
+      const modalImage = first.src
+        ? `<img class="janus-openui-gallery-modal-image" src="${ctx.escape(firstSrc)}" alt="${ctx.escape(first.alt ?? "")}" loading="lazy">`
+        : "";
+      const template = images.length
+        ? `<template class="janus-openui-gallery-template"><div class="janus-openui-gallery-modal" role="presentation">` +
+          `<div class="janus-openui-gallery-modal-content" role="dialog" aria-modal="true" aria-label="All Photos">` +
+          `<div class="janus-openui-gallery-modal-header"><span class="janus-openui-gallery-modal-title">All Photos</span><button type="button" class="janus-openui-gallery-modal-close" data-gallery-close aria-label="Close gallery">×</button></div>` +
+          `<div class="janus-openui-gallery-modal-main">${modalImage}</div>` +
+          `<div class="janus-openui-gallery-modal-carousel">` +
+          `<button type="button" class="janus-openui-gallery-modal-carousel-button" data-gallery-thumbs-prev aria-label="Scroll images left" hidden>‹</button>` +
+          `<div class="janus-openui-gallery-modal-thumbs" data-gallery-thumbs>${thumbs}</div>` +
+          `<button type="button" class="janus-openui-gallery-modal-carousel-button" data-gallery-thumbs-next aria-label="Scroll images right" hidden>›</button>` +
+          `</div>` +
+          `</div></div></template>`
+        : "";
+
+      const imageOrientations = images
+        .map(item => {
+          const dimensions = /(?:^|\/)(\d+)\/(\d+)(?:$|[?#])/.exec(String(item.src || ""));
+          if (!dimensions) return null;
+          return Number(dimensions[1]) < Number(dimensions[2]) ? "portrait" : "landscape";
+        })
+        .filter(Boolean);
+      const hasPortrait = imageOrientations.includes("portrait");
+      const hasLandscape = imageOrientations.includes("landscape");
+      const orientation = hasPortrait && hasLandscape
+        ? "mixed"
+        : hasPortrait ? "portrait" : "landscape";
+      return `<div class="janus-openui-gallery" data-count="${Math.min(visible.length, 5)}" data-orientation="${orientation}"><div class="janus-openui-gallery-grid">${items}</div>${showAll}${template}</div>`;
+    },
+    mount(container) {
+      const gallery = container.querySelector(".janus-openui-gallery");
+      const template = gallery && gallery.querySelector("template.janus-openui-gallery-template");
+      if (!gallery) return undefined;
+
+      const gridImages = [...gallery.querySelectorAll(".janus-openui-gallery-item img")];
+      const updateOrientation = () => {
+        const orientations = gridImages
+          .filter(img => img.naturalWidth && img.naturalHeight)
+          .map(img => img.naturalWidth < img.naturalHeight ? "portrait" : "landscape");
+        if (!orientations.length) return;
+        const hasPortrait = orientations.includes("portrait");
+        const hasLandscape = orientations.includes("landscape");
+        gallery.dataset.orientation = hasPortrait && hasLandscape
+          ? "mixed"
+          : hasPortrait ? "portrait" : "landscape";
+      };
+      updateOrientation();
+      gridImages.forEach(img => {
+        if (!img.complete) img.addEventListener("load", updateOrientation, { once: true });
+      });
+
+      const thumbnails = template
+        ? [...template.content.querySelectorAll("[data-gallery-thumb]")]
+        : [];
+      const data = thumbnails.map(thumb => {
+        const thumbImage = thumb.querySelector("img");
+        return {
+          src: thumbImage ? thumbImage.getAttribute("src") : "",
+          alt: thumbImage ? thumbImage.getAttribute("alt") : "",
+          details: thumb.getAttribute("data-details") || ""
+        };
+      });
+
+      let modal = null;
+      let current = 0;
+      let carouselCleanup = null;
+      let body = null;
+      let previousOverflow = "";
+
+      const show = index => {
+        if (!modal || !data.length) return;
+        current = ((index % data.length) + data.length) % data.length;
+        const item = data[current];
+        const main = modal.querySelector(".janus-openui-gallery-modal-image");
+        if (main) {
+          if (item.src) main.setAttribute("src", item.src);
+          main.setAttribute("alt", item.alt);
+        }
+        modal.querySelectorAll("[data-gallery-thumb]").forEach((thumb, thumbIndex) => {
+          const active = thumbIndex === current;
+          thumb.classList.toggle("is-active", active);
+          if (active) thumb.setAttribute("aria-current", "true");
+          else thumb.removeAttribute("aria-current");
+        });
+      };
+
+      const setupCarousel = () => {
+        const thumbs = modal.querySelector("[data-gallery-thumbs]");
+        const prev = modal.querySelector("[data-gallery-thumbs-prev]");
+        const next = modal.querySelector("[data-gallery-thumbs-next]");
+        if (!thumbs) return () => {};
+
+        const update = () => {
+          const max = thumbs.scrollWidth - thumbs.clientWidth;
+          if (prev) prev.hidden = thumbs.scrollLeft <= 1;
+          if (next) next.hidden = max <= 1 || thumbs.scrollLeft >= max - 1;
+        };
+        const scroll = direction => {
+          thumbs.scrollBy({
+            left: direction * thumbs.clientWidth * 0.28,
+            behavior: "smooth"
+          });
+        };
+        const onPrev = () => scroll(-1);
+        const onNext = () => scroll(1);
+
+        if (prev) prev.addEventListener("click", onPrev);
+        if (next) next.addEventListener("click", onNext);
+        thumbs.addEventListener("scroll", update, { passive: true });
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+        if (observer) observer.observe(thumbs);
+        update();
+
+        return () => {
+          if (prev) prev.removeEventListener("click", onPrev);
+          if (next) next.removeEventListener("click", onNext);
+          thumbs.removeEventListener("scroll", update);
+          if (observer) observer.disconnect();
+        };
+      };
+
+      const open = index => {
+        if (modal || !template) return;
+        const fragment = template.content.cloneNode(true);
+        modal = fragment.firstElementChild;
+        if (!modal) return;
+        const root = container.getRootNode ? container.getRootNode() : null;
+        const host = root && root.nodeType === 11
+          ? root
+          : (container.ownerDocument && container.ownerDocument.body) || container;
+        host.appendChild(modal);
+        modal.addEventListener("click", onModalClick);
+        carouselCleanup = setupCarousel();
+        body = container.ownerDocument && container.ownerDocument.body;
+        if (body) {
+          previousOverflow = body.style.overflow;
+          body.style.overflow = "hidden";
+        }
+        show(index);
+      };
+
+      const close = () => {
+        if (!modal) return;
+        if (carouselCleanup) carouselCleanup();
+        carouselCleanup = null;
+        modal.removeEventListener("click", onModalClick);
+        modal.remove();
+        modal = null;
+        if (body) {
+          body.style.overflow = previousOverflow;
+          body = null;
+        }
+      };
+
+      function onModalClick(event) {
+        const target = event.target;
+        if (!target) return;
+        if (target === modal) {
+          close();
+          return;
+        }
+        if (!target.closest) return;
+        if (target.closest("[data-gallery-close]")) {
+          close();
+          return;
+        }
+        const thumb = target.closest("[data-gallery-thumb]");
+        if (thumb) show(Number(thumb.getAttribute("data-gallery-thumb")));
+      }
+
+      const onClick = event => {
+        const target = event.target;
+        if (!target || !target.closest || !gallery.contains(target)) return;
+        if (target.closest("[data-gallery-show-all]")) {
+          open(0);
+          return;
+        }
+        const item = target.closest("[data-gallery-index]");
+        if (item) open(Number(item.getAttribute("data-gallery-index")));
+      };
+
+      const document = container.ownerDocument;
+      const onKeyDown = event => {
+        if (event.key === "Escape" && modal) close();
+      };
+
+      gallery.addEventListener("click", onClick);
+      if (document) document.addEventListener("keydown", onKeyDown);
+
+      return () => {
+        gallery.removeEventListener("click", onClick);
+        if (document) document.removeEventListener("keydown", onKeyDown);
+        gridImages.forEach(img => img.removeEventListener("load", updateOrientation));
+        close();
+      };
+    }
   });
 
   janus.openui.register("CodeBlock", {
@@ -1032,24 +1307,157 @@ const JanusOpenUI = (() => {
     return `<span class="janus-openui-icon" data-icon="${ctx.escape(name)}"${category} title="${ctx.escape(name)}" aria-hidden="true">${J.iconHtml(ctx, name, props.category)}</span>`;
   });
 
-  janus.openui.register("Table", (props, ctx) => {
-    const columns = J.records(props.columns);
-    if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
-    const data = columns.map(column => Array.isArray(column.data) ? column.data : column.data == null ? [] : [column.data]);
-    const rows = Math.max(...data.map(column => column.length), 0);
-    const head = columns.map(column =>
-      `<th scope="col" data-type="${column.type === "number" ? "number" : "string"}">${ctx.escape(column.label)}</th>`
-    ).join("");
-    let body = "";
-    for (let row = 0; row < rows; row += 1) {
-      body += `<tr>${data.map((column, index) => {
-        const cell = column[row];
-        const type = columns[index].type === "number" ? "number" : "string";
-        const content = cell && typeof cell === "object" ? ctx.renderChildren(cell) : ctx.escape(cell ?? "");
-        return `<td data-type="${type}">${content}</td>`;
-      }).join("")}</tr>`;
+  // Static chevrons for the scroll controls, matching React's icon buttons.
+  function tableScrollIcon(direction) {
+    const path = direction === "prev" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5";
+    return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+  }
+
+  function tableScrollTargets(container) {
+    const wraps = [];
+    if (!container || typeof container.querySelectorAll !== "function") return wraps;
+    if (container.classList && container.classList.contains("janus-openui-table-wrap")) wraps.push(container);
+    container.querySelectorAll(".janus-openui-table-wrap").forEach(wrap => {
+      if (wraps.indexOf(wrap) < 0) wraps.push(wrap);
+    });
+    return wraps;
+  }
+
+  function attachTableScroll(container) {
+    const wraps = tableScrollTargets(container).filter(wrap => wrap.querySelector(".janus-openui-table-scroller"));
+    if (!wraps.length) return undefined;
+    const cleanups = [];
+    wraps.forEach(wrap => {
+      const scroller = wrap.querySelector(".janus-openui-table-scroller");
+      if (!scroller) return;
+      let prev = null;
+      let next = null;
+
+      function createButtons() {
+        if (prev && next) return;
+        const doc = wrap.ownerDocument;
+        const make = (direction, label) => {
+          const button = doc.createElement("button");
+          button.type = "button";
+          button.className = `janus-openui-table-scroll janus-openui-table-scroll-${direction}`;
+          button.setAttribute("data-scroll", direction);
+          button.setAttribute("aria-label", label);
+          button.hidden = true;
+          button.innerHTML = tableScrollIcon(direction);
+          return button;
+        };
+        prev = make("prev", "Scroll left");
+        next = make("next", "Scroll right");
+        wrap.insertBefore(next, scroller);
+        wrap.insertBefore(prev, next);
+        prev.addEventListener("click", onPrev);
+        next.addEventListener("click", onNext);
+      }
+
+      function columnLefts() {
+        const cells = scroller.querySelectorAll("thead th");
+        if (!cells.length) return [];
+        const base = scroller.getBoundingClientRect().left;
+        const lefts = [];
+        cells.forEach(cell => {
+          lefts.push(Math.max(0, Math.round(cell.getBoundingClientRect().left - base + scroller.scrollLeft)));
+        });
+        return Array.from(new Set(lefts)).sort((a, b) => a - b);
+      }
+
+      function update() {
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        const scrollable = max > 1;
+        wrap.setAttribute("data-scrollable", scrollable ? "true" : "false");
+        if (!scrollable) {
+          if (prev) prev.hidden = true;
+          if (next) next.hidden = true;
+          return;
+        }
+        createButtons();
+        prev.hidden = false;
+        next.hidden = false;
+        prev.disabled = scroller.scrollLeft <= 1;
+        next.disabled = scroller.scrollLeft >= max - 1;
+      }
+
+      function scrollStep(direction) {
+        const max = scroller.scrollWidth - scroller.clientWidth;
+        const lefts = columnLefts();
+        if (!lefts.length) {
+          try {
+            scroller.scrollBy({ left: direction * scroller.clientWidth, behavior: "smooth" });
+          } catch (err) {
+            scroller.scrollLeft += direction * scroller.clientWidth;
+          }
+          return;
+        }
+        const current = scroller.scrollLeft;
+        let target;
+        if (direction > 0) {
+          const found = lefts.find(left => left > current + 1);
+          target = typeof found === "number" ? found : max;
+        } else {
+          const before = lefts.filter(left => left < current - 1);
+          target = before.length ? before[before.length - 1] : 0;
+        }
+        const clamped = Math.max(0, Math.min(target, max));
+        try {
+          scroller.scrollTo({ left: clamped, behavior: "smooth" });
+        } catch (err) {
+          scroller.scrollLeft = clamped;
+        }
+      }
+
+      function onPrev() { scrollStep(-1); }
+      function onNext() { scrollStep(1); }
+      scroller.addEventListener("scroll", update);
+      const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+      if (observer) observer.observe(scroller);
+      update();
+
+      cleanups.push(() => {
+        if (prev) {
+          prev.removeEventListener("click", onPrev);
+          prev.remove();
+        }
+        if (next) {
+          next.removeEventListener("click", onNext);
+          next.remove();
+        }
+        scroller.removeEventListener("scroll", update);
+        if (observer) observer.disconnect();
+      });
+    });
+    if (!cleanups.length) return undefined;
+    return function cleanup() {
+      cleanups.forEach(fn => fn());
+    };
+  }
+
+  janus.openui.register("Table", {
+    render(props, ctx) {
+      const columns = J.records(props.columns);
+      if (!columns.length) return `<div class="janus-openui-empty">No data.</div>`;
+      const data = columns.map(column => Array.isArray(column.data) ? column.data : column.data == null ? [] : [column.data]);
+      const rows = Math.max(...data.map(column => column.length), 0);
+      const head = columns.map(column =>
+        `<th scope="col" data-type="${column.type === "number" ? "number" : "string"}">${ctx.escape(column.label)}</th>`
+      ).join("");
+      let body = "";
+      for (let row = 0; row < rows; row += 1) {
+        body += `<tr>${data.map((column, index) => {
+          const cell = column[row];
+          const type = columns[index].type === "number" ? "number" : "string";
+          const content = cell && typeof cell === "object" ? ctx.renderChildren(cell) : ctx.escape(cell ?? "");
+          return `<td data-type="${type}">${content}</td>`;
+        }).join("")}</tr>`;
+      }
+      return `<div class="janus-openui-table-wrap" data-scrollable="false"><div class="janus-openui-table-scroller"><table class="janus-openui-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+    },
+    mount(container) {
+      return attachTableScroll(container);
     }
-    return `<div class="janus-openui-table-wrap"><table class="janus-openui-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   });
 
   janus.openui.register("Col", () => "");
@@ -1204,11 +1612,13 @@ const JanusOpenUI = (() => {
         return `<tr>${cells}</tr>`;
       }).join("");
       const name = tableName ? ` data-name="${ctx.escape(tableName)}"` : "";
-      return `<div class="janus-openui-table-wrap"><table class="janus-openui-table janus-openui-editable"${name}${J.runtimeMissing(ctx)}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      return `<div class="janus-openui-table-wrap janus-openui-table-wrap-editable"${name}${J.runtimeMissing(ctx)}>` +
+        `<div class="janus-openui-table-scroller"><table class="janus-openui-table janus-openui-editable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
     },
     mount(container, props, ctx) {
+      const scrollCleanup = attachTableScroll(container);
       const openui = ctx && ctx.openui;
-      if (!openui) return undefined;
+      if (!openui) return scrollCleanup;
 
       const columns = Array.isArray(props.columns)
         ? props.columns.filter(column => column && typeof column === "object")
@@ -1242,6 +1652,7 @@ const JanusOpenUI = (() => {
       container.addEventListener("change", onChange);
       return function cleanup() {
         container.removeEventListener("change", onChange);
+        if (scrollCleanup) scrollCleanup();
       };
     }
   });
@@ -1357,9 +1768,9 @@ const JanusOpenUI = (() => {
   janus.openui.register("IconText", (props, ctx) => {
     const layout = props.layout || "horizontal";
     const iconVariant = props.iconVariant || "neutral";
-    const iconSize = props.iconSize || "m";
+    // React's IconText ignores iconSize and always renders the large badge.
     const icon = props.icon
-      ? `<span class="janus-openui-mediaicon" data-icon-variant="${ctx.escape(iconVariant)}" data-icon-size="${ctx.escape(iconSize)}">${ctx.renderChildren(props.icon)}</span>`
+      ? `<span class="janus-openui-mediaicon" data-icon-variant="${ctx.escape(iconVariant)}">${ctx.renderChildren(props.icon)}</span>`
       : "";
     return `<span class="janus-openui-mediatext" data-layout="${ctx.escape(layout)}">${icon}${titleBody(props.title, props.subtitle, props.bold, ctx)}${trailingMetric(props, ctx)}</span>`;
   });
@@ -1527,17 +1938,19 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("Series", () => "");
 
-  janus.openui.register("BarChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("BarChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const stacked = props.variant === "stacked";
-    const chart = J.frame(props, 180);
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
     const maxValue = stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1);
-    const axis = J.axisTicks(maxValue);
+    const axis = J.axisTicks(maxValue, Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const groupWidth = chart.plotWidth / labels.length;
     const barWidth = Math.max(3, Math.min(26, (groupWidth * 0.62) / (stacked ? 1 : series.length)));
@@ -1574,16 +1987,21 @@ const JanusOpenUI = (() => {
       }
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
-  janus.openui.register("LineChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("LineChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
-    const chart = J.frame(props, 180);
-    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
@@ -1635,13 +2053,20 @@ const JanusOpenUI = (() => {
       if (path) paths += `<path class="janus-openui-line janus-openui-series-${seriesIndex % J.SERIES_COUNT}" d="${path.trim()}"/>`;
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${step.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   janus.openui.register("PieChart", J.chartTooltips((props, ctx) => {
     const labels = J.strings(props.labels);
     const values = J.numbers(props.values).map(value => Math.max(0, value || 0));
-    const total = values.reduce((sum, value) => sum + value, 0);
+    // React sorts pie slices (and their legend) by value, descending.
+    const items = labels
+      .map((label, index) => ({ label, value: values[index] ?? 0 }))
+      .sort((a, b) => b.value - a.value);
+    const total = items.reduce((sum, item) => sum + item.value, 0);
     if (!labels.length || !values.length || total <= 0) return J.empty(ctx, "No data.");
     const donut = props.variant === "donut";
     const semi = props.appearance === "semiCircular";
@@ -1654,14 +2079,16 @@ const JanusOpenUI = (() => {
     let angle = start;
     let slices = "";
 
-    values.forEach((value, index) => {
+    items.forEach((item, index) => {
+      const value = item.value;
+      const label = item.label;
       const end = angle + (value / total) * sweep;
       if (value > 0 && end - angle > 0.0005) {
         const mid = (angle + end) / 2;
         const cls = `janus-openui-series-${index % J.SERIES_COUNT}`;
         const pct = J.formatPercent(value, total);
-        const tip = `data-tip-index="${index}" data-tip-label="${ctx.escape(labels[index])}" data-tip-series="${ctx.escape(labels[index])}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-pct="${ctx.escape(pct)}" data-tip-series-class="${cls}"`;
-        slices += `<g class="janus-openui-pie-group" ${tip} style="--tx:${(Math.cos(mid) * 8).toFixed(1)}px;--ty:${(Math.sin(mid) * 8).toFixed(1)}px" aria-label="${ctx.escape(`${labels[index]}: ${ctx.formatNumber(value)} (${pct})`)}">`
+        const tip = `data-tip-index="${index}" data-tip-label="${ctx.escape(label)}" data-tip-series="${ctx.escape(label)}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-pct="${ctx.escape(pct)}" data-tip-series-class="${cls}"`;
+        slices += `<g class="janus-openui-pie-group" ${tip} style="--tx:${(Math.cos(mid) * 8).toFixed(1)}px;--ty:${(Math.sin(mid) * 8).toFixed(1)}px" aria-label="${ctx.escape(`${label}: ${ctx.formatNumber(value)} (${pct})`)}">`
           + `<path class="janus-openui-tip-hit" d="${J.arcPath(cx, cy, radius + 8, inner, angle, end)}" aria-hidden="true"></path>`
           + `<path class="${cls} janus-openui-pie-slice" fill-rule="evenodd" d="${J.arcPath(cx, cy, radius, inner, angle, end)}"></path></g>`;
       }
@@ -1671,7 +2098,6 @@ const JanusOpenUI = (() => {
     const center = donut
       ? `<text class="janus-openui-donut-total" x="${cx}" y="${semi ? 48 : 56}" text-anchor="middle">${ctx.escape(ctx.formatNumber(total))}</text><text class="janus-openui-donut-label" x="${cx}" y="${semi ? 58 : 70}" text-anchor="middle">Total</text>`
       : "";
-    const items = labels.map((label, index) => ({ label, value: values[index] }));
     const className = `janus-openui-chart janus-openui-pie${donut ? " janus-openui-pie-donut" : ""}${semi ? " janus-openui-pie-semi" : ""}`;
     return `<div class="${className}" data-tip-highlight="dim"><svg viewBox="0 0 120 ${semi ? 66 : 120}" role="img" aria-label="${ctx.escape("Pie chart")}">${slices}${center}</svg>${J.legend(items, ctx, total)}</div>`;
   }));
@@ -1700,13 +2126,20 @@ const JanusOpenUI = (() => {
       }));
   }
 
-  janus.openui.register("AreaChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("AreaChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
-    const chart = J.frame(props, 180);
-    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
+    // React area charts stack their series by default, so the value axis spans
+    // the running totals rather than each individual series.
+    const totals = labels.map((_, index) =>
+      values.reduce((sum, row) => sum + Math.max(0, Number(row[index]) || 0), 0)
+    );
+    const axis = J.axisTicks(Math.max(...totals, 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
@@ -1736,6 +2169,7 @@ const JanusOpenUI = (() => {
       hits += `<rect class="janus-openui-tip-hit" x="${x0.toFixed(1)}" y="${chart.top.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${chart.plotHeight.toFixed(1)}" fill="transparent" data-tip-index="${index}" data-tip-label="${ctx.escape(label)}"><title>${ctx.escape(label)}</title></rect>`;
     });
 
+    const base = labels.map(() => 0);
     values.forEach((row, seriesIndex) => {
       const cls = `janus-openui-series-${seriesIndex % J.SERIES_COUNT}`;
       const flush = segment => {
@@ -1748,7 +2182,7 @@ const JanusOpenUI = (() => {
         paths += `<path class="janus-openui-line ${cls}" d="${d}"/>`;
         const first = segment[0];
         const last = segment[segment.length - 1];
-        areas += `<path class="janus-openui-area ${cls}" d="${d} L${last.x.toFixed(1)} ${chart.baseline.toFixed(1)} L${first.x.toFixed(1)} ${chart.baseline.toFixed(1)} Z"/>`;
+        areas += `<path class="janus-openui-area ${cls}" d="${d} L${last.x.toFixed(1)} ${last.baseY.toFixed(1)} L${first.x.toFixed(1)} ${first.baseY.toFixed(1)} Z"/>`;
       };
       let segment = [];
       row.forEach((value, index) => {
@@ -1757,22 +2191,138 @@ const JanusOpenUI = (() => {
           segment = [];
           return;
         }
+        const amount = Math.max(0, Number(value) || 0);
         const x = positions[index];
-        const y = yOf(value);
-        segment.push({ x, y });
+        const y = yOf(base[index] + amount);
+        segment.push({ x, y, baseY: yOf(base[index]) });
         dots += `<circle class="${cls} janus-openui-tip-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" data-tip-index="${index}" data-tip-label="${ctx.escape(labels[index])}" data-tip-series="${ctx.escape(String(series[seriesIndex].category ?? ""))}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-series-class="${cls}"><title>${ctx.escape(`${labels[index]} · ${series[seriesIndex].category}: ${ctx.formatNumber(value)}`)}</title></circle>`;
       });
       flush(segment);
+      row.forEach((value, index) => {
+        if (value !== null) base[index] += Math.max(0, Number(value) || 0);
+      });
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${step.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   function horizontalChevron(ctx, name) {
     const html = J.iconHtml(ctx, name);
     if (html) return html;
-    const path = name === "chevron-up" ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5";
+    const paths = {
+      "chevron-up": "M3 10l5-5 5 5",
+      "chevron-down": "M3 6l5 5 5-5",
+      "chevron-left": "M10 3l-5 5 5 5",
+      "chevron-right": "M6 3l5 5-5 5"
+    };
+    const path = paths[name] || "M3 10l5-5 5 5";
     return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  // Minimum on-screen width per category before a cartesian chart overflows
+  // into a horizontal scroll instead of squeezing every category into the
+  // container. React uses 72px at default density; the pack keeps fitting
+  // longer and only scrolls once categories would squeeze below 48px.
+  const CART_MIN_CATEGORY_WIDTH = 48;
+  // Ignore a few pixels of rounding overflow so widths near the threshold
+  // stay in the normal fit mode instead of flickering into a scroll.
+  const CART_SCROLL_SLACK = 8;
+
+  function cartesianScroll(chart, count) {
+    if (count < 2) return null;
+    const plotWidth = count * CART_MIN_CATEGORY_WIDTH;
+    if (plotWidth <= chart.plotWidth + CART_SCROLL_SLACK) return null;
+    return { width: Math.ceil(chart.left + plotWidth + chart.right), plotWidth };
+  }
+
+  function cartScrollButton(ctx, direction) {
+    const left = direction === "left";
+    return `<button type="button" class="janus-openui-cart-scroll-button${left ? " is-hidden" : ""}" data-chart-scroll="${direction}" aria-label="${ctx.escape(left ? "Scroll left" : "Scroll right")}">${horizontalChevron(ctx, left ? "chevron-left" : "chevron-right")}</button>`;
+  }
+
+  function cartesianScrollPlot(ctx, svg) {
+    return `<div class="janus-openui-cart-scroll" data-chart-scroll-body>${svg}</div>`
+      + `<div class="janus-openui-cart-scroll-nav">${cartScrollButton(ctx, "left")}${cartScrollButton(ctx, "right")}</div>`;
+  }
+
+  function bindCartesianScroll(chart) {
+    const body = chart.querySelector("[data-chart-scroll-body]");
+    if (!body) return () => {};
+    const nav = chart.querySelector(".janus-openui-cart-scroll-nav");
+    const left = chart.querySelector('[data-chart-scroll="left"]');
+    const right = chart.querySelector('[data-chart-scroll="right"]');
+
+    const update = () => {
+      const maxScroll = body.scrollWidth - body.clientWidth;
+      const scrollable = maxScroll > 1;
+      if (nav) nav.hidden = !scrollable;
+      if (left) left.classList.toggle("is-hidden", !scrollable || body.scrollLeft <= 1);
+      if (right) right.classList.toggle("is-hidden", !scrollable || body.scrollLeft >= maxScroll - 1);
+    };
+
+    const onClick = event => {
+      const button = event.target && event.target.closest
+        ? event.target.closest("[data-chart-scroll]")
+        : null;
+      if (!button || !chart.contains(button)) return;
+      const size = Number(chart.getAttribute("data-scroll-step")) || Math.max(48, body.clientWidth / 4);
+      const maxScroll = Math.max(0, body.scrollWidth - body.clientWidth);
+      const index = Math.round(body.scrollLeft / size);
+      const target = button.getAttribute("data-chart-scroll") === "left"
+        ? Math.max(0, index - 1)
+        : Math.min(Math.ceil(maxScroll / size), index + 1);
+      body.scrollTo({ left: Math.min(target * size, maxScroll), behavior: "smooth" });
+    };
+
+    chart.addEventListener("click", onClick);
+    body.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      chart.removeEventListener("click", onClick);
+      body.removeEventListener("scroll", update);
+    };
+  }
+
+  function attachCartesianScroll(container) {
+    const find = () => container.matches && container.matches(".janus-openui-chart")
+      ? container
+      : container.querySelector(".janus-openui-chart");
+    let chart = find();
+    let cleanup = chart ? bindCartesianScroll(chart) : null;
+    const target = chart && chart === container ? container.parentElement : container;
+    const observer = target && typeof MutationObserver === "function"
+      ? new MutationObserver(() => {
+        const next = find();
+        if (next && next !== chart) {
+          if (cleanup) cleanup();
+          chart = next;
+          cleanup = bindCartesianScroll(chart);
+        }
+      })
+      : null;
+    if (observer) observer.observe(target, { childList: true, subtree: true });
+    return () => {
+      if (cleanup) cleanup();
+      if (observer) observer.disconnect();
+    };
+  }
+
+  function withCartesianScroll(render) {
+    const base = J.responsiveChart(render);
+    return {
+      render: base.render,
+      mount(container, props, ctx) {
+        const cleanup = base.mount(container, props, ctx);
+        const scrollCleanup = attachCartesianScroll(container);
+        return () => {
+          if (cleanup) cleanup();
+          scrollCleanup();
+        };
+      }
+    };
   }
 
   function renderHorizontalBarChart(props, ctx) {
@@ -2753,12 +3303,14 @@ const JanusOpenUI = (() => {
         const value = String(item.value);
         const checked = selected.includes(value) ? " checked" : "";
         const inputType = type === "single" ? "radio" : "checkbox";
-        const media = item.topContent ? `<span class="janus-openui-option-media">${ctx.renderChildren(item.topContent)}</span>` : "";
+        const topHtml = item.topContent ? ctx.renderChildren(item.topContent) : "";
+        const mediaKind = topHtml.includes("<img") ? "image" : "icon";
+        const media = item.topContent ? `<span class="janus-openui-option-media" data-media="${mediaKind}">${topHtml}</span>` : "";
         const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${J.markdownInline(ctx, item.subtitle)}</span>` : "";
         const title = item.title != null ? J.markdownInline(ctx, item.title) : ctx.escape(value);
-        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${title}</span>${subtitle}</span></label>`;
+        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-text"><span class="janus-openui-option-title">${title}</span>${subtitle}</span></span></label>`;
       }).join("");
-      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}</div>`;
+      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}><div class="janus-openui-option-grid">${cards}</div></div>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;

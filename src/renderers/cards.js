@@ -108,9 +108,9 @@
   janus.openui.register("IconText", (props, ctx) => {
     const layout = props.layout || "horizontal";
     const iconVariant = props.iconVariant || "neutral";
-    const iconSize = props.iconSize || "m";
+    // React's IconText ignores iconSize and always renders the large badge.
     const icon = props.icon
-      ? `<span class="janus-openui-mediaicon" data-icon-variant="${ctx.escape(iconVariant)}" data-icon-size="${ctx.escape(iconSize)}">${ctx.renderChildren(props.icon)}</span>`
+      ? `<span class="janus-openui-mediaicon" data-icon-variant="${ctx.escape(iconVariant)}">${ctx.renderChildren(props.icon)}</span>`
       : "";
     return `<span class="janus-openui-mediatext" data-layout="${ctx.escape(layout)}">${icon}${titleBody(props.title, props.subtitle, props.bold, ctx)}${trailingMetric(props, ctx)}</span>`;
   });

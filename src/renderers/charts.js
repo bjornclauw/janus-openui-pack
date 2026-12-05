@@ -4,17 +4,19 @@
 
   janus.openui.register("Series", () => "");
 
-  janus.openui.register("BarChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("BarChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
     const stacked = props.variant === "stacked";
-    const chart = J.frame(props, 180);
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
     const maxValue = stacked
       ? Math.max(...labels.map((_, index) => values.reduce((sum, row) => sum + Math.max(0, row[index] || 0), 0)), 1)
       : Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1);
-    const axis = J.axisTicks(maxValue);
+    const axis = J.axisTicks(maxValue, Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const groupWidth = chart.plotWidth / labels.length;
     const barWidth = Math.max(3, Math.min(26, (groupWidth * 0.62) / (stacked ? 1 : series.length)));
@@ -51,16 +53,21 @@
       }
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
-  janus.openui.register("LineChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("LineChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
-    const chart = J.frame(props, 180);
-    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
@@ -112,13 +119,20 @@
       if (path) paths += `<path class="janus-openui-line janus-openui-series-${seriesIndex % J.SERIES_COUNT}" d="${path.trim()}"/>`;
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Line chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${step.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   janus.openui.register("PieChart", J.chartTooltips((props, ctx) => {
     const labels = J.strings(props.labels);
     const values = J.numbers(props.values).map(value => Math.max(0, value || 0));
-    const total = values.reduce((sum, value) => sum + value, 0);
+    // React sorts pie slices (and their legend) by value, descending.
+    const items = labels
+      .map((label, index) => ({ label, value: values[index] ?? 0 }))
+      .sort((a, b) => b.value - a.value);
+    const total = items.reduce((sum, item) => sum + item.value, 0);
     if (!labels.length || !values.length || total <= 0) return J.empty(ctx, "No data.");
     const donut = props.variant === "donut";
     const semi = props.appearance === "semiCircular";
@@ -131,14 +145,16 @@
     let angle = start;
     let slices = "";
 
-    values.forEach((value, index) => {
+    items.forEach((item, index) => {
+      const value = item.value;
+      const label = item.label;
       const end = angle + (value / total) * sweep;
       if (value > 0 && end - angle > 0.0005) {
         const mid = (angle + end) / 2;
         const cls = `janus-openui-series-${index % J.SERIES_COUNT}`;
         const pct = J.formatPercent(value, total);
-        const tip = `data-tip-index="${index}" data-tip-label="${ctx.escape(labels[index])}" data-tip-series="${ctx.escape(labels[index])}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-pct="${ctx.escape(pct)}" data-tip-series-class="${cls}"`;
-        slices += `<g class="janus-openui-pie-group" ${tip} style="--tx:${(Math.cos(mid) * 8).toFixed(1)}px;--ty:${(Math.sin(mid) * 8).toFixed(1)}px" aria-label="${ctx.escape(`${labels[index]}: ${ctx.formatNumber(value)} (${pct})`)}">`
+        const tip = `data-tip-index="${index}" data-tip-label="${ctx.escape(label)}" data-tip-series="${ctx.escape(label)}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-pct="${ctx.escape(pct)}" data-tip-series-class="${cls}"`;
+        slices += `<g class="janus-openui-pie-group" ${tip} style="--tx:${(Math.cos(mid) * 8).toFixed(1)}px;--ty:${(Math.sin(mid) * 8).toFixed(1)}px" aria-label="${ctx.escape(`${label}: ${ctx.formatNumber(value)} (${pct})`)}">`
           + `<path class="janus-openui-tip-hit" d="${J.arcPath(cx, cy, radius + 8, inner, angle, end)}" aria-hidden="true"></path>`
           + `<path class="${cls} janus-openui-pie-slice" fill-rule="evenodd" d="${J.arcPath(cx, cy, radius, inner, angle, end)}"></path></g>`;
       }
@@ -148,7 +164,6 @@
     const center = donut
       ? `<text class="janus-openui-donut-total" x="${cx}" y="${semi ? 48 : 56}" text-anchor="middle">${ctx.escape(ctx.formatNumber(total))}</text><text class="janus-openui-donut-label" x="${cx}" y="${semi ? 58 : 70}" text-anchor="middle">Total</text>`
       : "";
-    const items = labels.map((label, index) => ({ label, value: values[index] }));
     const className = `janus-openui-chart janus-openui-pie${donut ? " janus-openui-pie-donut" : ""}${semi ? " janus-openui-pie-semi" : ""}`;
     return `<div class="${className}" data-tip-highlight="dim"><svg viewBox="0 0 120 ${semi ? 66 : 120}" role="img" aria-label="${ctx.escape("Pie chart")}">${slices}${center}</svg>${J.legend(items, ctx, total)}</div>`;
   }));
@@ -177,13 +192,20 @@
       }));
   }
 
-  janus.openui.register("AreaChart", J.responsiveChart((props, ctx) => {
+  janus.openui.register("AreaChart", withCartesianScroll((props, ctx) => {
     const labels = J.strings(props.labels);
     const series = J.records(props.series);
     if (!labels.length || !series.length) return J.empty(ctx, "No data.");
     const values = series.map(item => J.numbers(item.values));
-    const chart = J.frame(props, 180);
-    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, value || 0)), 1));
+    let chart = J.frame(props, 180);
+    const scroll = cartesianScroll(chart, labels.length);
+    if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
+    // React area charts stack their series by default, so the value axis spans
+    // the running totals rather than each individual series.
+    const totals = labels.map((_, index) =>
+      values.reduce((sum, row) => sum + Math.max(0, Number(row[index]) || 0), 0)
+    );
+    const axis = J.axisTicks(Math.max(...totals, 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
@@ -213,6 +235,7 @@
       hits += `<rect class="janus-openui-tip-hit" x="${x0.toFixed(1)}" y="${chart.top.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${chart.plotHeight.toFixed(1)}" fill="transparent" data-tip-index="${index}" data-tip-label="${ctx.escape(label)}"><title>${ctx.escape(label)}</title></rect>`;
     });
 
+    const base = labels.map(() => 0);
     values.forEach((row, seriesIndex) => {
       const cls = `janus-openui-series-${seriesIndex % J.SERIES_COUNT}`;
       const flush = segment => {
@@ -225,7 +248,7 @@
         paths += `<path class="janus-openui-line ${cls}" d="${d}"/>`;
         const first = segment[0];
         const last = segment[segment.length - 1];
-        areas += `<path class="janus-openui-area ${cls}" d="${d} L${last.x.toFixed(1)} ${chart.baseline.toFixed(1)} L${first.x.toFixed(1)} ${chart.baseline.toFixed(1)} Z"/>`;
+        areas += `<path class="janus-openui-area ${cls}" d="${d} L${last.x.toFixed(1)} ${last.baseY.toFixed(1)} L${first.x.toFixed(1)} ${first.baseY.toFixed(1)} Z"/>`;
       };
       let segment = [];
       row.forEach((value, index) => {
@@ -234,22 +257,138 @@
           segment = [];
           return;
         }
+        const amount = Math.max(0, Number(value) || 0);
         const x = positions[index];
-        const y = yOf(value);
-        segment.push({ x, y });
+        const y = yOf(base[index] + amount);
+        segment.push({ x, y, baseY: yOf(base[index]) });
         dots += `<circle class="${cls} janus-openui-tip-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" data-tip-index="${index}" data-tip-label="${ctx.escape(labels[index])}" data-tip-series="${ctx.escape(String(series[seriesIndex].category ?? ""))}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-series-class="${cls}"><title>${ctx.escape(`${labels[index]} · ${series[seriesIndex].category}: ${ctx.formatNumber(value)}`)}</title></circle>`;
       });
       flush(segment);
+      row.forEach((value, index) => {
+        if (value !== null) base[index] += Math.max(0, Number(value) || 0);
+      });
     });
 
-    return `<div class="janus-openui-chart" data-tip-highlight="dim">${J.yLabel(props, ctx)}<svg viewBox="0 0 ${chart.width} ${chart.height}" role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx)}${hits}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
+    const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
+
+    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${step.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   function horizontalChevron(ctx, name) {
     const html = J.iconHtml(ctx, name);
     if (html) return html;
-    const path = name === "chevron-up" ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5";
+    const paths = {
+      "chevron-up": "M3 10l5-5 5 5",
+      "chevron-down": "M3 6l5 5 5-5",
+      "chevron-left": "M10 3l-5 5 5 5",
+      "chevron-right": "M6 3l5 5-5 5"
+    };
+    const path = paths[name] || "M3 10l5-5 5 5";
     return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  // Minimum on-screen width per category before a cartesian chart overflows
+  // into a horizontal scroll instead of squeezing every category into the
+  // container. React uses 72px at default density; the pack keeps fitting
+  // longer and only scrolls once categories would squeeze below 48px.
+  const CART_MIN_CATEGORY_WIDTH = 48;
+  // Ignore a few pixels of rounding overflow so widths near the threshold
+  // stay in the normal fit mode instead of flickering into a scroll.
+  const CART_SCROLL_SLACK = 8;
+
+  function cartesianScroll(chart, count) {
+    if (count < 2) return null;
+    const plotWidth = count * CART_MIN_CATEGORY_WIDTH;
+    if (plotWidth <= chart.plotWidth + CART_SCROLL_SLACK) return null;
+    return { width: Math.ceil(chart.left + plotWidth + chart.right), plotWidth };
+  }
+
+  function cartScrollButton(ctx, direction) {
+    const left = direction === "left";
+    return `<button type="button" class="janus-openui-cart-scroll-button${left ? " is-hidden" : ""}" data-chart-scroll="${direction}" aria-label="${ctx.escape(left ? "Scroll left" : "Scroll right")}">${horizontalChevron(ctx, left ? "chevron-left" : "chevron-right")}</button>`;
+  }
+
+  function cartesianScrollPlot(ctx, svg) {
+    return `<div class="janus-openui-cart-scroll" data-chart-scroll-body>${svg}</div>`
+      + `<div class="janus-openui-cart-scroll-nav">${cartScrollButton(ctx, "left")}${cartScrollButton(ctx, "right")}</div>`;
+  }
+
+  function bindCartesianScroll(chart) {
+    const body = chart.querySelector("[data-chart-scroll-body]");
+    if (!body) return () => {};
+    const nav = chart.querySelector(".janus-openui-cart-scroll-nav");
+    const left = chart.querySelector('[data-chart-scroll="left"]');
+    const right = chart.querySelector('[data-chart-scroll="right"]');
+
+    const update = () => {
+      const maxScroll = body.scrollWidth - body.clientWidth;
+      const scrollable = maxScroll > 1;
+      if (nav) nav.hidden = !scrollable;
+      if (left) left.classList.toggle("is-hidden", !scrollable || body.scrollLeft <= 1);
+      if (right) right.classList.toggle("is-hidden", !scrollable || body.scrollLeft >= maxScroll - 1);
+    };
+
+    const onClick = event => {
+      const button = event.target && event.target.closest
+        ? event.target.closest("[data-chart-scroll]")
+        : null;
+      if (!button || !chart.contains(button)) return;
+      const size = Number(chart.getAttribute("data-scroll-step")) || Math.max(48, body.clientWidth / 4);
+      const maxScroll = Math.max(0, body.scrollWidth - body.clientWidth);
+      const index = Math.round(body.scrollLeft / size);
+      const target = button.getAttribute("data-chart-scroll") === "left"
+        ? Math.max(0, index - 1)
+        : Math.min(Math.ceil(maxScroll / size), index + 1);
+      body.scrollTo({ left: Math.min(target * size, maxScroll), behavior: "smooth" });
+    };
+
+    chart.addEventListener("click", onClick);
+    body.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      chart.removeEventListener("click", onClick);
+      body.removeEventListener("scroll", update);
+    };
+  }
+
+  function attachCartesianScroll(container) {
+    const find = () => container.matches && container.matches(".janus-openui-chart")
+      ? container
+      : container.querySelector(".janus-openui-chart");
+    let chart = find();
+    let cleanup = chart ? bindCartesianScroll(chart) : null;
+    const target = chart && chart === container ? container.parentElement : container;
+    const observer = target && typeof MutationObserver === "function"
+      ? new MutationObserver(() => {
+        const next = find();
+        if (next && next !== chart) {
+          if (cleanup) cleanup();
+          chart = next;
+          cleanup = bindCartesianScroll(chart);
+        }
+      })
+      : null;
+    if (observer) observer.observe(target, { childList: true, subtree: true });
+    return () => {
+      if (cleanup) cleanup();
+      if (observer) observer.disconnect();
+    };
+  }
+
+  function withCartesianScroll(render) {
+    const base = J.responsiveChart(render);
+    return {
+      render: base.render,
+      mount(container, props, ctx) {
+        const cleanup = base.mount(container, props, ctx);
+        const scrollCleanup = attachCartesianScroll(container);
+        return () => {
+          if (cleanup) cleanup();
+          scrollCleanup();
+        };
+      }
+    };
   }
 
   function renderHorizontalBarChart(props, ctx) {

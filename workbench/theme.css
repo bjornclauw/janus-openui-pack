@@ -151,6 +151,31 @@ body {
   background: var(--interactive-hover);
 }
 
+.tb-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+}
+
+.tb-icon-button[hidden] {
+  display: none;
+}
+
+.tb-orientation-icon {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
+
+.tb-icon-button[data-orientation="landscape"] .tb-orientation-icon[data-orientation="landscape"],
+.tb-icon-button[data-orientation="portrait"] .tb-orientation-icon[data-orientation="portrait"],
+.tb-icon-button[data-orientation="mixed"] .tb-orientation-icon[data-orientation="mixed"] {
+  display: block;
+}
+
 .tb-problems {
   display: flex;
   align-items: center;

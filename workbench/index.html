@@ -22,6 +22,12 @@
         <span id="scan-summary" class="tb-muted"></span>
         <button id="scan" type="button" class="tb-button">Scan all</button>
         <label><input id="runtime" type="checkbox" checked> Simulate runtime</label>
+        <button id="more-items" type="button" class="tb-button" hidden title="Add more child items">More items</button>
+        <button id="image-orientation" type="button" class="tb-button tb-icon-button" data-orientation="landscape" hidden aria-label="Switch to portrait images" title="Switch to portrait images">
+          <svg class="tb-orientation-icon" data-orientation="landscape" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="6" width="16" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="tb-orientation-icon" data-orientation="portrait" viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="2" width="8" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          <svg class="tb-orientation-icon" data-orientation="mixed" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="6" width="7" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="4" width="7" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </button>
         <label>Theme
           <select id="theme">
             <option value="dark">Obsidian dark</option>

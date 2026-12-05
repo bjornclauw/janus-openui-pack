@@ -5,6 +5,8 @@ const refs = {
   scan: document.getElementById("scan"),
   scanSummary: document.getElementById("scan-summary"),
   runtime: document.getElementById("runtime"),
+  moreItems: document.getElementById("more-items"),
+  imageOrientation: document.getElementById("image-orientation"),
   theme: document.getElementById("theme"),
   width: document.getElementById("width"),
   widthValue: document.getElementById("width-value"),
@@ -40,6 +42,8 @@ const state = {
   selected: null,
   theme: "dark",
   runtime: true,
+  imageOrientation: "landscape",
+  repeat: 1,
   width: 455,
   fit: true,
   guides: true,
@@ -77,17 +81,107 @@ function post(pane, message) {
   if (frame.contentWindow) frame.contentWindow.postMessage(message, "*");
 }
 
+function imageDimensions(match) {
+  if (state.imageOrientation === "portrait") return "240/480";
+  if (state.imageOrientation === "landscape") return "480/240";
+  const seed = /\/seed\/janus-(\d+)\//.exec(match);
+  return seed && Number(seed[1]) % 2 === 0 ? "240/480" : "480/240";
+}
+
+function rewriteImages(text) {
+  return String(text).replace(
+    /(picsum\.photos\/seed\/[^/"]+\/)\d+\/\d+/g,
+    (match, prefix) => `${prefix}${imageDimensions(match)}`
+  );
+}
+
+function hasScalableImage(name) {
+  const program = state.fixtures && state.fixtures.programs[name];
+  return typeof program === "string" && program.includes("picsum.photos");
+}
+
+function programFor(name) {
+  return rewriteImages(state.fixtures.programs[name]);
+}
+
+function rewriteTree(value) {
+  if (typeof value === "string") return rewriteImages(value);
+  if (Array.isArray(value)) return value.map(rewriteTree);
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) value[key] = rewriteTree(value[key]);
+  }
+  return value;
+}
+
+function treeFor(name) {
+  const tree = state.fixtures.trees[name];
+  if (state.imageOrientation === "landscape") return tree;
+  return rewriteTree(JSON.parse(JSON.stringify(tree)));
+}
+
+function updateImageOrientationButton() {
+  const next = { landscape: "portrait", portrait: "mixed", mixed: "landscape" }[state.imageOrientation];
+  const label = `Switch to ${next} images`;
+  refs.imageOrientation.dataset.orientation = state.imageOrientation;
+  refs.imageOrientation.setAttribute("aria-label", label);
+  refs.imageOrientation.title = label;
+}
+
+function hasChildArrays(value) {
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(hasChildArrays);
+  const props = value.props || {};
+  for (const prop of Object.values(props)) {
+    if (Array.isArray(prop) && prop.some(item => item && typeof item === "object")) {
+      return true;
+    }
+    if (hasChildArrays(prop)) return true;
+  }
+  return false;
+}
+
+function canAddItems(name) {
+  return Boolean(state.fixtures && state.fixtures.trees && hasChildArrays(state.fixtures.trees[name]));
+}
+
+function updateMoreItemsButton() {
+  const eligible = Boolean(state.selected && canAddItems(state.selected));
+  refs.moreItems.hidden = !eligible;
+  refs.moreItems.textContent = state.repeat > 1 ? `${state.repeat}× items` : "More items";
+  refs.moreItems.title = state.repeat >= 3
+    ? "Reset to the base item count"
+    : "Add more child items";
+}
+
+async function loadFixtures(repeat) {
+  const response = await fetch(`/api/fixtures?repeat=${repeat}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Fixture request failed: ${response.status}`);
+  state.fixtures = await response.json();
+  state.repeat = repeat;
+  state.statuses.clear();
+  state.results.clear();
+  refs.source.textContent = state.fixtures.source || "";
+  buildList();
+  applyFilter();
+  updateSummary();
+  const names = Object.keys(state.fixtures.programs).sort((a, b) => a.localeCompare(b));
+  const name = state.selected && state.fixtures.programs[state.selected]
+    ? state.selected
+    : names[0];
+  if (name) select(name, { push: false });
+}
+
 function sendRender(pane) {
   const name = state.selected;
   if (!name || !state.fixtures) return;
-  const program = state.fixtures.programs[name];
+  const program = programFor(name);
   if (pane === "react") {
     post("react", { type: "render", program });
   } else {
     post("pack", {
       type: "render",
       program,
-      tree: state.fixtures.trees[name],
+      tree: treeFor(name),
       runtime: state.runtime
     });
   }
@@ -339,7 +433,10 @@ function select(name, { push = true } = {}) {
   state.selected = name;
 
   refs.component.textContent = name;
-  refs.program.textContent = state.fixtures.programs[name];
+  refs.program.textContent = programFor(name);
+  refs.imageOrientation.hidden = !hasScalableImage(name);
+  updateImageOrientationButton();
+  updateMoreItemsButton();
 
   const stretch = !INLINE.has(name);
   refs.layout.dataset.layout = stretch ? "stretch" : "inline";
@@ -520,6 +617,26 @@ refs.runtime.addEventListener("change", () => {
   scheduleCompare(500);
 });
 
+refs.moreItems.addEventListener("click", () => {
+  const next = state.repeat >= 3 ? 1 : state.repeat + 1;
+  loadFixtures(next).catch(error => {
+    refs.context.textContent = String(error && error.message || error);
+  });
+});
+
+refs.imageOrientation.addEventListener("click", () => {
+  const order = ["landscape", "portrait", "mixed"];
+  const index = order.indexOf(state.imageOrientation);
+  state.imageOrientation = order[(index + 1) % order.length];
+  updateImageOrientationButton();
+  if (!state.selected) return;
+  refs.program.textContent = programFor(state.selected);
+  sendRender("react");
+  sendRender("pack");
+  scheduleMeasure(300);
+  scheduleCompare(500);
+});
+
 refs.width.addEventListener("input", () => {
   state.width = Number(refs.width.value);
   state.fit = false;
@@ -547,6 +664,7 @@ async function start() {
     if (!response.ok) throw new Error(`Fixture request failed: ${response.status}`);
     return response.json();
   });
+  state.repeat = state.fixtures.repeat || 1;
 
   refs.source.textContent = state.fixtures.source || "";
   buildList();
@@ -554,6 +672,7 @@ async function start() {
   updateSummary();
 
   refs.width.value = String(state.width);
+  updateImageOrientationButton();
   refs.react.src = "/workbench/react-pane.html";
   refs.pack.src = "/workbench/pack-pane.html";
   applyWidth();

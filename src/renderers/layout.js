@@ -49,12 +49,33 @@
       const panels = items.map((item, index) =>
         `<div role="tabpanel" id="${ctx.escape(`${base}-panel-${index}`)}" aria-labelledby="${ctx.escape(`${base}-tab-${index}`)}"${index === 0 ? "" : " hidden"}>${ctx.renderChildren(item.content)}</div>`
       ).join("");
-      return `<div class="janus-openui-tabs" data-tabs="${ctx.escape(base)}"><div role="tablist" aria-label="Tabs">${tabs}</div>${panels}</div>`;
+      return `<div class="janus-openui-tabs" data-tabs="${ctx.escape(base)}"><div class="janus-openui-tabs-bar"><button type="button" class="janus-openui-tabs-scroll" data-tabs-prev hidden aria-label="Scroll tabs left">${carouselIcon(ctx, "chevron-left")}</button><div role="tablist" aria-label="Tabs">${tabs}</div><button type="button" class="janus-openui-tabs-scroll" data-tabs-next hidden aria-label="Scroll tabs right">${carouselIcon(ctx, "chevron-right")}</button></div>${panels}</div>`;
     },
     mount(container, props, ctx) {
+      const list = container.querySelector('[role="tablist"]');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
       const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+      const prev = container.querySelector("[data-tabs-prev]");
+      const next = container.querySelector("[data-tabs-next]");
       if (!tabs.length) return () => {};
+      function reveal(index) {
+        const tab = tabs[index];
+        if (!tab) return;
+        const left = tab.offsetLeft - (list ? list.clientWidth / 2 : 0) + tab.offsetWidth / 2;
+        if (list && typeof list.scrollTo === "function") {
+          try {
+            list.scrollTo({ left, behavior: "smooth" });
+          } catch (error) {
+            // Older DOM implementations may not accept an options argument.
+          }
+        } else if (typeof tab.scrollIntoView === "function") {
+          try {
+            tab.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+          } catch (error) {
+            // Older DOM implementations may not accept an options argument.
+          }
+        }
+      }
       function select(index) {
         tabs.forEach((tab, tabIndex) => {
           const selected = tabIndex === index;
@@ -65,32 +86,62 @@
           if (panelIndex === index) panel.removeAttribute("hidden");
           else panel.setAttribute("hidden", "");
         });
+        reveal(index);
       }
       function onClick(event) {
         select(tabs.indexOf(event.currentTarget));
       }
       function onKeyDown(event) {
         const current = tabs.indexOf(event.currentTarget);
-        let next = -1;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % tabs.length;
-        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current - 1 + tabs.length) % tabs.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabs.length - 1;
-        if (next >= 0) {
+        let target = -1;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") target = (current + 1) % tabs.length;
+        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") target = (current - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") target = 0;
+        else if (event.key === "End") target = tabs.length - 1;
+        if (target >= 0) {
           event.preventDefault();
-          select(next);
-          tabs[next].focus();
+          select(target);
+          tabs[target].focus();
         }
       }
       tabs.forEach(tab => {
         tab.addEventListener("click", onClick);
         tab.addEventListener("keydown", onKeyDown);
       });
+      function scrollTabs(direction) {
+        if (!list) return;
+        list.scrollBy({ left: direction * 120, behavior: "smooth" });
+      }
+      const onPrev = () => scrollTabs(-1);
+      const onNext = () => scrollTabs(1);
+      function updateScroll() {
+        if (!list) return;
+        const max = list.scrollWidth - list.clientWidth;
+        const canLeft = list.scrollLeft > 1;
+        const canRight = max > 1 && list.scrollLeft < max - 1;
+        if (prev) prev.hidden = !canLeft;
+        if (next) next.hidden = !canRight;
+      }
+      updateScroll();
+      if (prev) prev.addEventListener("click", onPrev);
+      if (next) next.addEventListener("click", onNext);
+      if (list) list.addEventListener("scroll", updateScroll, { passive: true });
+      const resize = typeof ResizeObserver === "function" ? new ResizeObserver(updateScroll) : null;
+      if (resize && list) resize.observe(list);
+      const mutation = typeof MutationObserver === "function"
+        ? new MutationObserver(updateScroll)
+        : null;
+      if (mutation && list) mutation.observe(list, { childList: true, subtree: true });
       return () => {
         tabs.forEach(tab => {
           tab.removeEventListener("click", onClick);
           tab.removeEventListener("keydown", onKeyDown);
         });
+        if (prev) prev.removeEventListener("click", onPrev);
+        if (next) next.removeEventListener("click", onNext);
+        if (list) list.removeEventListener("scroll", updateScroll);
+        if (resize) resize.disconnect();
+        if (mutation) mutation.disconnect();
       };
     }
   });
@@ -216,8 +267,12 @@
 
       function update() {
         const max = track.scrollWidth - track.clientWidth;
-        show(prev, track.scrollLeft > 1);
-        show(next, max > 1 && track.scrollLeft < max - 1);
+        const canLeft = track.scrollLeft > 1;
+        const canRight = max > 1 && track.scrollLeft < max - 1;
+        show(prev, canLeft);
+        show(next, canRight);
+        track.classList.toggle("janus-openui-carousel-mask-left", canLeft);
+        track.classList.toggle("janus-openui-carousel-mask-right", canRight);
       }
 
       update();

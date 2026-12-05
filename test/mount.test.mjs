@@ -368,7 +368,7 @@ test("EditableTable without a runtime is marked and stays inert", () => {
     EditableTable("roster", [{ type: "text", key: "name", header: "Name" }], [{ id: "1", values: ["Alex"] }])
   ])`);
 
-  const table = document.querySelector(".janus-openui-editable");
+  const table = document.querySelector(".janus-openui-table-wrap-editable");
   assert.equal(table.getAttribute("data-openui-runtime"), "missing");
   const events = listen(document, "janus-openui-change");
   const input = document.querySelector(".janus-openui-editable-input");
@@ -392,6 +392,28 @@ test("EditableTable writes rows through ctx.openui", () => {
   ]);
 });
 
+test("ImageGallery opens a modal with all images after five", () => {
+  const images = Array.from({ length: 8 }, (_, index) =>
+    `{ src: "https://picsum.photos/seed/janus-${index + 1}/480/240", alt: "Image ${index + 1}", details: "Details ${index + 1}" }`
+  ).join(", ");
+  const { document } = mountProgram(`root = Stack([ImageGallery([${images}])])`);
+
+  const gallery = document.querySelector(".janus-openui-gallery");
+  const showAll = gallery.querySelector("[data-gallery-show-all]");
+  assert.ok(showAll, "the gallery has a Show All control");
+
+  showAll.click();
+  const modal = document.querySelector(".janus-openui-gallery-modal");
+  assert.ok(modal, "the gallery opens a modal");
+  assert.equal(modal.querySelectorAll("[data-gallery-thumb]").length, 8);
+
+  modal.querySelectorAll("[data-gallery-thumb]")[1].click();
+  assert.match(modal.querySelector(".janus-openui-gallery-modal-image").getAttribute("src"), /janus-2/);
+
+  modal.querySelector("[data-gallery-close]").click();
+  assert.equal(document.querySelector(".janus-openui-gallery-modal"), null);
+});
+
 test("charts keep one tooltip, drop native titles and clean up", () => {
   const { document, cleanups } = mountProgram(`root = Stack([
     PieChart(["Open", "Closed"], [12, 30], "donut")
@@ -405,11 +427,11 @@ test("charts keep one tooltip, drop native titles and clean up", () => {
   assert.ok(tip, "the chart has a tooltip element");
   assert.equal(chart.querySelectorAll(".janus-openui-chart-tooltip").length, 1);
   assert.equal(chart.querySelectorAll("title").length, 0, "native tooltips are removed");
-  assert.match(group.getAttribute("data-tip-label"), /Open/);
+  assert.match(group.getAttribute("data-tip-label"), /Closed/);
 
   slice.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientX: 40, clientY: 40 }));
   assert.equal(tip.hidden, false);
-  assert.match(tip.textContent, /Open/);
+  assert.match(tip.textContent, /Closed/);
 
   chart.dispatchEvent(new window.Event("pointerleave"));
   assert.equal(tip.hidden, true);

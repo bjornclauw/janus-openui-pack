@@ -78,33 +78,249 @@
       return `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div>`;
     }
     const src = J.resolveAsset(ctx, props.src);
-    return `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy">`;
+    return `<span class="janus-openui-image-frame"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></span>`;
   });
 
   janus.openui.register("ImageBlock", (props, ctx) => {
     if (!props.src) {
       const label = props.alt ? ctx.escape(props.alt) : "Image";
-      return `<figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure>`;
+      return `<div class="janus-openui-image-block-frame"><figure class="janus-openui-image-block"><div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(props.alt ?? "Image")}">${label}</div></figure></div>`;
     }
     const src = J.resolveAsset(ctx, props.src);
-    return `<figure class="janus-openui-image-block"><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure>`;
+    const backdrop = ` style="--janus-openui-image-bg:url('${ctx.escape(src)}')"`;
+    return `<div class="janus-openui-image-block-frame"><figure class="janus-openui-image-block"${backdrop}><img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(props.alt ?? "")}" loading="lazy"></figure></div>`;
   });
 
-  janus.openui.register("ImageGallery", (props, ctx) => {
-    const images = Array.isArray(props.images) ? props.images : [];
-    const items = images
-      .filter(item => item && typeof item === "object")
-      .map(item => {
+  janus.openui.register("ImageGallery", {
+    render(props, ctx) {
+      const images = Array.isArray(props.images)
+        ? props.images.filter(item => item && typeof item === "object")
+        : [];
+      const visible = images.slice(0, 5);
+
+      const cell = (item, index) => {
         const alt = item.alt ?? "";
         const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
         const src = J.resolveAsset(ctx, item.src);
         const visual = item.src
           ? `<img class="janus-openui-image" src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
           : `<div class="janus-openui-image-missing" role="img" aria-label="${ctx.escape(alt || "Image")}">${ctx.escape(alt || "Image")}</div>`;
-        return `<figure class="janus-openui-gallery-item"${details}>${visual}</figure>`;
-      })
-      .join("");
-    return `<div class="janus-openui-gallery">${items}</div>`;
+        return `<figure class="janus-openui-gallery-item" data-gallery-index="${index}"${details}>${visual}</figure>`;
+      };
+
+      const items = visible.map(cell).join("");
+      const showAll = images.length > 5
+        ? `<button type="button" class="janus-openui-gallery-show-all" data-gallery-show-all>Show All</button>`
+        : "";
+      const thumbs = images.map((item, index) => {
+        const alt = item.alt ?? "";
+        const src = J.resolveAsset(ctx, item.src);
+        const details = item.details ? ` data-details="${ctx.escape(item.details)}"` : "";
+        const visual = item.src
+          ? `<img src="${ctx.escape(src)}" alt="${ctx.escape(alt)}" loading="lazy">`
+          : "";
+        return `<button type="button" class="janus-openui-gallery-thumb" data-gallery-thumb="${index}"${details} aria-label="${ctx.escape(`Show image ${index + 1}`)}">${visual}</button>`;
+      }).join("");
+
+      const first = images[0] || {};
+      const firstSrc = first.src ? J.resolveAsset(ctx, first.src) : "";
+      const modalImage = first.src
+        ? `<img class="janus-openui-gallery-modal-image" src="${ctx.escape(firstSrc)}" alt="${ctx.escape(first.alt ?? "")}" loading="lazy">`
+        : "";
+      const template = images.length
+        ? `<template class="janus-openui-gallery-template"><div class="janus-openui-gallery-modal" role="presentation">` +
+          `<div class="janus-openui-gallery-modal-content" role="dialog" aria-modal="true" aria-label="All Photos">` +
+          `<div class="janus-openui-gallery-modal-header"><span class="janus-openui-gallery-modal-title">All Photos</span><button type="button" class="janus-openui-gallery-modal-close" data-gallery-close aria-label="Close gallery">×</button></div>` +
+          `<div class="janus-openui-gallery-modal-main">${modalImage}</div>` +
+          `<div class="janus-openui-gallery-modal-carousel">` +
+          `<button type="button" class="janus-openui-gallery-modal-carousel-button" data-gallery-thumbs-prev aria-label="Scroll images left" hidden>‹</button>` +
+          `<div class="janus-openui-gallery-modal-thumbs" data-gallery-thumbs>${thumbs}</div>` +
+          `<button type="button" class="janus-openui-gallery-modal-carousel-button" data-gallery-thumbs-next aria-label="Scroll images right" hidden>›</button>` +
+          `</div>` +
+          `</div></div></template>`
+        : "";
+
+      const imageOrientations = images
+        .map(item => {
+          const dimensions = /(?:^|\/)(\d+)\/(\d+)(?:$|[?#])/.exec(String(item.src || ""));
+          if (!dimensions) return null;
+          return Number(dimensions[1]) < Number(dimensions[2]) ? "portrait" : "landscape";
+        })
+        .filter(Boolean);
+      const hasPortrait = imageOrientations.includes("portrait");
+      const hasLandscape = imageOrientations.includes("landscape");
+      const orientation = hasPortrait && hasLandscape
+        ? "mixed"
+        : hasPortrait ? "portrait" : "landscape";
+      return `<div class="janus-openui-gallery" data-count="${Math.min(visible.length, 5)}" data-orientation="${orientation}"><div class="janus-openui-gallery-grid">${items}</div>${showAll}${template}</div>`;
+    },
+    mount(container) {
+      const gallery = container.querySelector(".janus-openui-gallery");
+      const template = gallery && gallery.querySelector("template.janus-openui-gallery-template");
+      if (!gallery) return undefined;
+
+      const gridImages = [...gallery.querySelectorAll(".janus-openui-gallery-item img")];
+      const updateOrientation = () => {
+        const orientations = gridImages
+          .filter(img => img.naturalWidth && img.naturalHeight)
+          .map(img => img.naturalWidth < img.naturalHeight ? "portrait" : "landscape");
+        if (!orientations.length) return;
+        const hasPortrait = orientations.includes("portrait");
+        const hasLandscape = orientations.includes("landscape");
+        gallery.dataset.orientation = hasPortrait && hasLandscape
+          ? "mixed"
+          : hasPortrait ? "portrait" : "landscape";
+      };
+      updateOrientation();
+      gridImages.forEach(img => {
+        if (!img.complete) img.addEventListener("load", updateOrientation, { once: true });
+      });
+
+      const thumbnails = template
+        ? [...template.content.querySelectorAll("[data-gallery-thumb]")]
+        : [];
+      const data = thumbnails.map(thumb => {
+        const thumbImage = thumb.querySelector("img");
+        return {
+          src: thumbImage ? thumbImage.getAttribute("src") : "",
+          alt: thumbImage ? thumbImage.getAttribute("alt") : "",
+          details: thumb.getAttribute("data-details") || ""
+        };
+      });
+
+      let modal = null;
+      let current = 0;
+      let carouselCleanup = null;
+      let body = null;
+      let previousOverflow = "";
+
+      const show = index => {
+        if (!modal || !data.length) return;
+        current = ((index % data.length) + data.length) % data.length;
+        const item = data[current];
+        const main = modal.querySelector(".janus-openui-gallery-modal-image");
+        if (main) {
+          if (item.src) main.setAttribute("src", item.src);
+          main.setAttribute("alt", item.alt);
+        }
+        modal.querySelectorAll("[data-gallery-thumb]").forEach((thumb, thumbIndex) => {
+          const active = thumbIndex === current;
+          thumb.classList.toggle("is-active", active);
+          if (active) thumb.setAttribute("aria-current", "true");
+          else thumb.removeAttribute("aria-current");
+        });
+      };
+
+      const setupCarousel = () => {
+        const thumbs = modal.querySelector("[data-gallery-thumbs]");
+        const prev = modal.querySelector("[data-gallery-thumbs-prev]");
+        const next = modal.querySelector("[data-gallery-thumbs-next]");
+        if (!thumbs) return () => {};
+
+        const update = () => {
+          const max = thumbs.scrollWidth - thumbs.clientWidth;
+          if (prev) prev.hidden = thumbs.scrollLeft <= 1;
+          if (next) next.hidden = max <= 1 || thumbs.scrollLeft >= max - 1;
+        };
+        const scroll = direction => {
+          thumbs.scrollBy({
+            left: direction * thumbs.clientWidth * 0.28,
+            behavior: "smooth"
+          });
+        };
+        const onPrev = () => scroll(-1);
+        const onNext = () => scroll(1);
+
+        if (prev) prev.addEventListener("click", onPrev);
+        if (next) next.addEventListener("click", onNext);
+        thumbs.addEventListener("scroll", update, { passive: true });
+        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+        if (observer) observer.observe(thumbs);
+        update();
+
+        return () => {
+          if (prev) prev.removeEventListener("click", onPrev);
+          if (next) next.removeEventListener("click", onNext);
+          thumbs.removeEventListener("scroll", update);
+          if (observer) observer.disconnect();
+        };
+      };
+
+      const open = index => {
+        if (modal || !template) return;
+        const fragment = template.content.cloneNode(true);
+        modal = fragment.firstElementChild;
+        if (!modal) return;
+        const root = container.getRootNode ? container.getRootNode() : null;
+        const host = root && root.nodeType === 11
+          ? root
+          : (container.ownerDocument && container.ownerDocument.body) || container;
+        host.appendChild(modal);
+        modal.addEventListener("click", onModalClick);
+        carouselCleanup = setupCarousel();
+        body = container.ownerDocument && container.ownerDocument.body;
+        if (body) {
+          previousOverflow = body.style.overflow;
+          body.style.overflow = "hidden";
+        }
+        show(index);
+      };
+
+      const close = () => {
+        if (!modal) return;
+        if (carouselCleanup) carouselCleanup();
+        carouselCleanup = null;
+        modal.removeEventListener("click", onModalClick);
+        modal.remove();
+        modal = null;
+        if (body) {
+          body.style.overflow = previousOverflow;
+          body = null;
+        }
+      };
+
+      function onModalClick(event) {
+        const target = event.target;
+        if (!target) return;
+        if (target === modal) {
+          close();
+          return;
+        }
+        if (!target.closest) return;
+        if (target.closest("[data-gallery-close]")) {
+          close();
+          return;
+        }
+        const thumb = target.closest("[data-gallery-thumb]");
+        if (thumb) show(Number(thumb.getAttribute("data-gallery-thumb")));
+      }
+
+      const onClick = event => {
+        const target = event.target;
+        if (!target || !target.closest || !gallery.contains(target)) return;
+        if (target.closest("[data-gallery-show-all]")) {
+          open(0);
+          return;
+        }
+        const item = target.closest("[data-gallery-index]");
+        if (item) open(Number(item.getAttribute("data-gallery-index")));
+      };
+
+      const document = container.ownerDocument;
+      const onKeyDown = event => {
+        if (event.key === "Escape" && modal) close();
+      };
+
+      gallery.addEventListener("click", onClick);
+      if (document) document.addEventListener("keydown", onKeyDown);
+
+      return () => {
+        gallery.removeEventListener("click", onClick);
+        if (document) document.removeEventListener("keydown", onKeyDown);
+        gridImages.forEach(img => img.removeEventListener("load", updateOrientation));
+        close();
+      };
+    }
   });
 
   janus.openui.register("CodeBlock", {

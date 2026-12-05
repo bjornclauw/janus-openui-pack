@@ -62,11 +62,13 @@ const CHILD_ORDER = [
   "Image"
 ];
 
-const CHART_LABELS = ["Mon", "Tue", "Wed", "Thu"];
+let repeat = 1;
+
+const CHART_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Holiday"];
 const SERIES_VALUES = [
-  [12, 10, 14, 8],
-  [8, 14, 10, 12],
-  [10, 8, 12, 14]
+  [12, 10, 14, 8, 11, 13, 9, 12],
+  [8, 14, 10, 12, 9, 11, 13, 10],
+  [10, 8, 12, 14, 13, 9, 11, 7]
 ];
 
 function title(key) {
@@ -111,19 +113,42 @@ function usesDefault(key) {
 // How many entries an array prop gets. Node arrays repeat; primitives match their meaning.
 function countFor(component, key) {
   if (component === "EditableTable") {
-    if (key === "columns") return 2;
-    if (key === "data") return 2;
-    if (key === "values") return 2;
+    if (key === "columns") return 6;
+    if (key === "data") return 5;
+    if (key === "values") return 6;
   }
+  if (component === "ImageGallery" && key === "images") return 8;
+  if ((component === "VisualCardBlock" || component === "ContextCardBlock") && key === "items") return 8;
+  if (component === "Carousel" && key === "children") return 5;
+  if ((component === "Accordion" || component === "Tabs" || component === "Steps" ||
+    component === "Chips" || component === "OptionCards" || component === "CheckBoxGroup" ||
+    component === "RadioGroup" || component === "Select" || component === "SwitchGroup" ||
+    component === "ListBlock" || component === "EntityList" || component === "CompositeCardBlock" ||
+    component === "OverviewCardBlock" || component === "SnippetCardBlock" ||
+    component === "VisualCardBlock" || component === "ContextCardBlock") && key === "items") return 8;
   if (key === "labels") return CHART_LABELS.length;
   if (key === "series" || key === "datasets") return 2;
   if (key === "points") return 3;
   if (key === "values" && (component === "Series" || CHART_COMPONENTS.has(component))) return CHART_LABELS.length;
-  if (key === "columns") return 3;
-  if (key === "buttons" || key === "fields" || key === "content" || key === "body") return 2;
+  if (key === "columns") return component === "Table" ? 6 : 3;
+  if (key === "buttons") return 6;
+  if (key === "fields") return 4;
+  if (key === "content" || key === "body") return 2;
   if (key === "items" || key === "children" || key === "rows" || key === "images") return 3;
   if (key === "tags") return 3;
   return 2;
+}
+
+function isChildArray(items) {
+  if (!items || typeof items !== "object") return false;
+  if (items.$ref) return refName(items) !== "ActionExpression";
+  if (items.anyOf || items.oneOf) {
+    const branches = items.anyOf || items.oneOf;
+    return branches.every(branch => branch.$ref && refName(branch) !== "ActionExpression");
+  }
+  if (items.type === "array") return true;
+  if (items.properties || items.required) return true;
+  return false;
 }
 
 function stringValue(component, key, spec, variant) {
@@ -230,7 +255,7 @@ function valueFor(manifest, component, key, spec, depth, variant = 1, hint = {})
 function arrayFor(manifest, component, key, items, depth, variant = 1, hint = {}) {
   // An item fixture shows one instance inside its block; the block fixture repeats them.
   const focus = items && items.$ref && hint.single && hint.single.has(refName(items));
-  const count = focus ? 1 : countFor(component, key);
+  const count = focus ? 1 : countFor(component, key) * (isChildArray(items) ? repeat : 1);
 
   if (!items || typeof items !== "object" || Object.keys(items).length === 0) {
     if (key === "children") {
@@ -394,7 +419,8 @@ function dataOnlyPath(name, candidates) {
   return path;
 }
 
-export function buildFixtures(manifest) {
+export function buildFixtures(manifest, options = {}) {
+  repeat = Math.max(1, Math.min(3, Math.round(Number(options.repeat) || 1)));
   const parser = createParser(librarySchema(manifest), manifest.root);
   const candidates = parentCandidates(manifest);
   const programs = {};

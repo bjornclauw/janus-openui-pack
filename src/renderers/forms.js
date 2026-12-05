@@ -609,12 +609,14 @@
         const value = String(item.value);
         const checked = selected.includes(value) ? " checked" : "";
         const inputType = type === "single" ? "radio" : "checkbox";
-        const media = item.topContent ? `<span class="janus-openui-option-media">${ctx.renderChildren(item.topContent)}</span>` : "";
+        const topHtml = item.topContent ? ctx.renderChildren(item.topContent) : "";
+        const mediaKind = topHtml.includes("<img") ? "image" : "icon";
+        const media = item.topContent ? `<span class="janus-openui-option-media" data-media="${mediaKind}">${topHtml}</span>` : "";
         const subtitle = item.subtitle ? `<span class="janus-openui-option-subtitle">${J.markdownInline(ctx, item.subtitle)}</span>` : "";
         const title = item.title != null ? J.markdownInline(ctx, item.title) : ctx.escape(value);
-        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-title">${title}</span>${subtitle}</span></label>`;
+        return `<label class="janus-openui-option-card" data-value="${ctx.escape(value)}"><input type="${inputType}" name="${ctx.escape(name)}" value="${ctx.escape(value)}" data-component="OptionCards"${checked}${item.disabled === true ? " disabled" : ""}><span class="janus-openui-option-content">${media}<span class="janus-openui-option-text"><span class="janus-openui-option-title">${title}</span>${subtitle}</span></span></label>`;
       }).join("");
-      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}>${cards}</div>`;
+      return `<div class="janus-openui-option-cards" data-name="${ctx.escape(name)}" data-type="${type}"${J.runtimeMissing(ctx)}><div class="janus-openui-option-grid">${cards}</div></div>`;
     },
     mount(container, props, ctx) {
       const openui = ctx && ctx.openui;
