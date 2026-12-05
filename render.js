@@ -354,7 +354,42 @@ const JanusOpenUI = (() => {
     const items = Array.from(legend.querySelectorAll("[data-legend-index]"));
     if (!items.length) return () => {};
 
+    // Pie/radial/stacked charts do not reflow when a series disappears, so a
+    // legend click highlights that series instead of hiding it.
+    const highlightMode = (typeof chart.matches === "function"
+      && chart.matches(".janus-openui-pie, .janus-openui-radial, .janus-openui-single-stacked"))
+      || chart.getAttribute("data-chart-variant") === "stacked";
+
+    const seriesMarks = () => Array.from(chart.querySelectorAll("[data-tip-series-class]"));
+
+    const clearHighlight = () => {
+      for (const mark of chart.querySelectorAll(".is-legend-hover, .is-legend-dim")) {
+        mark.classList.remove("is-legend-hover", "is-legend-dim");
+      }
+      items.forEach(item => item.removeAttribute("data-active"));
+      chart.removeAttribute("data-legend-active");
+    };
+
+    const applyHighlight = index => {
+      const targetClass = `janus-openui-series-${index}`;
+      for (const mark of seriesMarks()) {
+        const classes = String(mark.getAttribute("data-tip-series-class") || "").split(/\s+/);
+        const active = classes.includes(targetClass);
+        mark.classList.toggle("is-legend-hover", active);
+        mark.classList.toggle("is-legend-dim", !active);
+      }
+      items.forEach(item => {
+        item.setAttribute("data-active", item.getAttribute("data-legend-index") === index ? "true" : "false");
+      });
+    };
+
     const sync = () => {
+      if (highlightMode) {
+        const active = chart.getAttribute("data-legend-active");
+        if (active != null) applyHighlight(active);
+        else items.forEach(item => item.removeAttribute("data-active"));
+        return;
+      }
       const hidden = hiddenSeriesSet(chart);
       items.forEach(item => {
         const isHidden = hidden.has(item.getAttribute("data-legend-index"));
@@ -365,6 +400,16 @@ const JanusOpenUI = (() => {
     const toggle = item => {
       const index = item.getAttribute("data-legend-index");
       if (index == null) return;
+      if (highlightMode) {
+        if (chart.getAttribute("data-legend-active") === index) {
+          clearHighlight();
+        } else {
+          chart.setAttribute("data-legend-active", index);
+          applyHighlight(index);
+        }
+        hideNow();
+        return;
+      }
       const hidden = hiddenSeriesSet(chart);
       if (hidden.has(index)) {
         hidden.delete(index);
@@ -552,6 +597,8 @@ const JanusOpenUI = (() => {
           if (previous.__janusTooltipCleanup) previous.__janusTooltipCleanup();
           const hiddenSeries = previous.getAttribute("data-hidden-series");
           if (hiddenSeries) next.setAttribute("data-hidden-series", hiddenSeries);
+          const activeLegend = previous.getAttribute("data-legend-active");
+          if (activeLegend != null) next.setAttribute("data-legend-active", activeLegend);
           previous.replaceWith(next);
           current = next;
           tooltipCleanup = attachChartTooltip(current);
@@ -2073,7 +2120,7 @@ const JanusOpenUI = (() => {
     const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>`;
     const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
 
-    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    return `<div class="janus-openui-chart"${stacked ? ' data-chart-variant="stacked"' : ""}${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   janus.openui.register("LineChart", withCartesianScroll((props, ctx) => {
@@ -2508,7 +2555,7 @@ const JanusOpenUI = (() => {
         `</div>`
       : "";
 
-    return `<div class="janus-openui-chart janus-openui-hbar" data-tip-highlight="dim" data-row-height="${groupHeight}" data-row-count="${labels.length}">` +
+    return `<div class="janus-openui-chart janus-openui-hbar"${stacked ? ' data-chart-variant="stacked"' : ""} data-tip-highlight="dim" data-row-height="${groupHeight}" data-row-count="${labels.length}">` +
       `<div class="janus-openui-hbar-frame">` +
       `<div class="janus-openui-hbar-main">` +
       `<div class="janus-openui-hbar-body" data-chart-scroll-body style="height:${bodyHeight}px">` +

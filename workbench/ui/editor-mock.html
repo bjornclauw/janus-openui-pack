@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenUI testbench — Editor mock</title>
+<style>
+  :root {
+    --background-primary: #1e1e1e;
+    --background-primary-alt: #202020;
+    --background-secondary: #262626;
+    --background-modifier-border: #3f3f3f;
+    --background-modifier-hover: #333333;
+    --text-normal: #dcddde;
+    --text-muted: #b3b3b3;
+    --text-faint: #7a7a7a;
+    --text-on-accent: #ffffff;
+    --interactive-normal: #2a2a2a;
+    --interactive-hover: #363636;
+    --interactive-accent: #7f6df2;
+    --interactive-accent-hover: #8875ff;
+    --color-red: #e06c75;
+    --color-green: #98c379;
+    --color-blue: #61afef;
+    --color-yellow: #e5c07b;
+    --color-purple: #c678dd;
+    --color-cyan: #56b6c2;
+    --color-orange: #d19a66;
+    --color-pink: #e06cb4;
+    --radius-s: 4px;
+    --radius-m: 6px;
+    --radius-l: 10px;
+    --font-interface: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-monospace: ui-monospace, SFMono-Regular, Consolas, monospace;
+    --font-ui-medium: 14px;
+    --font-smaller: 12px;
+    --tok-keyword: #c678dd;
+    --tok-string: #98c379;
+    --tok-fn: #61afef;
+    --tok-comment: #7a7a7a;
+    --tok-punct: #b3b3b3;
+    --tok-num: #d19a66;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --background-primary: #ffffff;
+    --background-primary-alt: #fafafa;
+    --background-secondary: #f4f4f4;
+    --background-modifier-border: #d9d9d9;
+    --background-modifier-hover: #ededed;
+    --text-normal: #222222;
+    --text-muted: #666666;
+    --text-faint: #999999;
+    --interactive-normal: #f0f0f0;
+    --interactive-hover: #e4e4e4;
+    --interactive-accent: #6c5ce7;
+    --interactive-accent-hover: #5a4bd1;
+    --color-red: #c0392b;
+    --color-green: #2e7d32;
+    --color-blue: #1565c0;
+    --color-yellow: #8a6d00;
+    --color-purple: #6a1b9a;
+    --color-cyan: #00838f;
+    --color-orange: #b25d00;
+    --color-pink: #ad1457;
+    --tok-keyword: #6a1b9a;
+    --tok-string: #2e7d32;
+    --tok-fn: #1565c0;
+    --tok-comment: #999999;
+    --tok-punct: #666666;
+    --tok-num: #b25d00;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--background-primary); color: var(--text-normal);
+    font-family: var(--font-interface); font-size: var(--font-ui-medium);
+  }
+  .tb-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 10px 16px; border-bottom: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary);
+  }
+  .tb-muted { color: var(--text-muted); font-size: var(--font-smaller); }
+  .tb-theme { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; font-size: var(--font-smaller); color: var(--text-muted); }
+  .tb-theme select, .tb-theme input {
+    background: var(--interactive-normal); color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: 4px 6px; font: inherit;
+  }
+  .tb-button {
+    background: var(--interactive-normal); color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
+    padding: 4px 10px; font: inherit; font-size: var(--font-smaller); cursor: pointer;
+  }
+  .tb-button:hover { background: var(--interactive-hover); }
+  .tb-button[data-primary="true"] {
+    background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent);
+  }
+  .tb-button[data-primary="true"]:hover { background: var(--interactive-accent-hover); }
+  .tb-button:disabled { opacity: .55; cursor: default; }
+  .tb-main { display: flex; height: calc(100vh - 47px); }
+  .tb-sidebar {
+    width: 288px; flex: 0 0 288px; border-right: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary); display: flex; flex-direction: column; min-height: 0;
+  }
+  .tb-tabs { display: flex; gap: 6px; padding: 10px 10px 0; }
+  .tb-tab {
+    flex: 1 1 0; padding: 6px 8px; border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s); background: var(--background-primary-alt);
+    color: var(--text-muted); font: inherit; font-size: var(--font-smaller); cursor: pointer;
+  }
+  .tb-tab[aria-selected="true"] {
+    color: var(--text-normal); border-color: var(--interactive-accent);
+    background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary-alt));
+  }
+  .tb-sidebar input[type="search"] {
+    margin: 10px; padding: 6px 8px; background: var(--interactive-normal); color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); font: inherit; font-size: var(--font-smaller);
+  }
+  .ed-files { flex: 1; overflow: auto; padding: 0 6px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .ed-group { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary-alt); overflow: hidden; }
+  .ed-group > summary { list-style: none; cursor: pointer; padding: 7px 10px; display: flex; align-items: center; gap: 8px; font-size: var(--font-smaller); color: var(--text-muted); }
+  .ed-group > summary::-webkit-details-marker { display: none; }
+  .ed-group > summary .caret { color: var(--text-faint); font-size: 11px; }
+  .ed-group > summary code { font-family: var(--font-monospace); font-size: 11px; color: var(--text-normal); }
+  .ed-count { margin-left: auto; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ed-list { list-style: none; margin: 0; padding: 2px 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .ed-file {
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 7px; align-items: baseline;
+    width: 100%; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--radius-s);
+    background: transparent; color: var(--text-normal); font: inherit; cursor: pointer;
+  }
+  .ed-file:hover { background: var(--background-modifier-hover); }
+  .ed-file[aria-current="true"] {
+    border-color: var(--interactive-accent);
+    background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary-alt));
+  }
+  .ed-file .dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; align-self: center; }
+  .ed-file[data-dirty="true"] .dot { background: var(--color-orange); }
+  .ed-file .name { font-family: var(--font-monospace); font-size: 12px; overflow-wrap: anywhere; }
+  .ed-file .hint { display: block; color: var(--text-faint); font-size: 10.5px; font-family: var(--font-interface); margin-top: 2px; }
+  .ed-file[data-dirty="true"] .name::after {
+    content: " ●"; color: var(--color-orange); font-size: 10px;
+  }
+  .ed-file[data-locked="true"] { cursor: not-allowed; opacity: .85; }
+  .tb-badge {
+    padding: 2px 8px; border: 1px solid var(--background-modifier-border); border-radius: 999px;
+    color: var(--text-muted); font-size: 11px; text-transform: lowercase; white-space: nowrap;
+  }
+  .tb-badge[data-status="match"] { color: var(--color-green); border-color: var(--color-green); }
+  .tb-badge[data-status="diff"] { color: var(--color-orange); border-color: var(--color-orange); }
+  .tb-badge[data-status="error"] { color: var(--color-red); border-color: var(--color-red); }
+  .tb-badge[data-kind="dirty"] { color: var(--color-orange); border-color: var(--color-orange); }
+  .tb-badge[data-kind="blocked"] { color: var(--text-faint); border-color: var(--background-modifier-border); }
+  .tb-badge[data-kind="accent"] { color: var(--interactive-accent); border-color: var(--interactive-accent); }
+  .tb-mini {
+    padding: 1px 5px; border: 1px solid var(--background-modifier-border); border-radius: 999px;
+    color: var(--text-faint); font-size: 10px; line-height: 1.4; white-space: nowrap;
+  }
+  .tb-mini[data-status="match"] { color: var(--color-green); border-color: var(--color-green); }
+  .tb-mini[data-status="diff"] { color: var(--color-orange); border-color: var(--color-orange); }
+  .tb-mini[data-status="error"] { color: var(--color-red); border-color: var(--color-red); }
+  /* Editor grid */
+  .tb-view { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; overflow: auto; }
+  .ed-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 12px; align-items: start; }
+  .ed-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .ed-panel {
+    border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m);
+    background: var(--background-primary-alt); overflow: hidden;
+  }
+  .ed-toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 10px; border-bottom: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary);
+  }
+  .ed-toolbar code { font-family: var(--font-monospace); font-size: 12px; }
+  .ed-keys { margin-left: auto; color: var(--text-faint); font-size: 11px; }
+  .ed-toolbar .tb-button { padding: 3px 9px; }
+  .ed-code { margin: 0; padding: 0; overflow: auto; font-family: var(--font-monospace); font-size: 12px; line-height: 1.55; background: var(--background-primary-alt); }
+  .ed-line { display: grid; grid-template-columns: 44px 1fr; min-width: max-content; }
+  .ed-line:nth-child(odd) { background: color-mix(in srgb, var(--background-secondary) 38%, transparent); }
+  .ed-line[data-error="true"] { background: color-mix(in srgb, var(--color-red) 13%, transparent); }
+  .ed-gutter {
+    padding: 0 10px 0 0; text-align: right; color: var(--text-faint); user-select: none;
+    border-right: 1px solid var(--background-modifier-border); font-variant-numeric: tabular-nums;
+  }
+  .ed-line[data-error="true"] .ed-gutter { color: var(--color-red); }
+  .ed-src { padding: 0 12px; white-space: pre; color: var(--text-normal); }
+  .k { color: var(--tok-keyword); } .s { color: var(--tok-string); } .f { color: var(--tok-fn); }
+  .c { color: var(--tok-comment); font-style: italic; } .p { color: var(--tok-punct); } .n { color: var(--tok-num); }
+  .ed-problems header, .ed-preview-head {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary);
+    font-size: var(--font-smaller); color: var(--text-muted);
+  }
+  .ed-problems ul { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .ed-problem {
+    display: grid; grid-template-columns: auto 74px 1fr; gap: 8px; align-items: baseline;
+    padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
+    font-size: 12px; background: var(--background-primary);
+  }
+  .ed-loc { font-family: var(--font-monospace); font-size: 11px; color: var(--text-faint); white-space: nowrap; }
+  .ed-msg { color: var(--text-normal); }
+  .ed-msg small { display: block; color: var(--text-faint); font-size: 11px; margin-top: 2px; font-family: var(--font-monospace); }
+  .ed-statusbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 7px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m);
+    background: var(--background-secondary); font-size: 11px; color: var(--text-muted);
+  }
+  .ed-statusbar .sep { color: var(--text-faint); }
+  .ed-statusbar code { font-family: var(--font-monospace); font-size: 11px; }
+  .ed-preview-body { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .ed-picker { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  .ed-picker select {
+    width: 100%; background: var(--interactive-normal); color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: 6px 8px; font: inherit; font-size: 12px;
+  }
+  .ed-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  .ed-check input { accent-color: var(--interactive-accent); }
+  .ed-canvas {
+    position: relative; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
+    background: var(--background-primary); min-height: 300px; overflow: hidden;
+  }
+  .ed-canvas-bar {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary);
+    font-size: 11px; color: var(--text-muted);
+  }
+  .tb-pill { padding: 1px 6px; border-radius: 999px; background: var(--interactive-normal); color: var(--text-faint); font-size: 11px; }
+  .ed-banner {
+    display: flex; gap: 8px; align-items: center; margin: 10px 10px 0; padding: 6px 9px;
+    border: 1px solid var(--color-orange); border-radius: var(--radius-s);
+    color: var(--color-orange); font-size: 11px; background: color-mix(in srgb, var(--color-orange) 10%, transparent);
+  }
+  .ed-fakeform { padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .ed-fakeform h4 { margin: 0; font-size: 14px; }
+  .ed-fakeform p { margin: 0; font-size: 12px; color: var(--text-muted); }
+  .ed-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ed-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .ed-field label { color: var(--text-muted); font-size: 11px; }
+  .ed-field input, .ed-field select {
+    background: var(--interactive-normal); border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s); padding: 7px 8px; color: var(--text-normal); font: inherit; font-size: 12px;
+  }
+  .ed-field input[data-invalid="true"] { border-color: var(--color-red); }
+  .ed-err { font-size: 11px; color: var(--color-red); }
+  .ed-actions { display: flex; gap: 8px; margin-top: 2px; }
+  .ed-mini-log {
+    margin: 0; padding: 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s);
+    background: var(--background-secondary); font-family: var(--font-monospace); font-size: 11px;
+    color: var(--text-muted); white-space: pre-wrap; max-height: 120px; overflow: auto;
+  }
+  .ed-note { font-size: 11px; color: var(--text-faint); line-height: 1.5; padding: 0 2px; }
+  @media (max-width: 1100px) {
+    .ed-grid { grid-template-columns: 1fr; }
+    .tb-main { flex-direction: column; height: auto; }
+    .tb-sidebar { width: auto; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--background-modifier-border); }
+    .ed-files { max-height: 220px; }
+  }
+  @media (max-width: 560px) {
+    .ed-row { grid-template-columns: 1fr; }
+    .ed-keys { display: none; }
+    .ed-problem { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+<header class="tb-header">
+  <div><strong>OpenUI testbench</strong> <span class="tb-muted">openui-official · JANUS_EDITOR=1 · static mock</span></div>
+  <div class="tb-theme">
+    <label><input type="checkbox" checked> Simulate runtime</label>
+    <label>Theme
+      <select id="theme">
+        <option value="dark" selected>Obsidian dark</option>
+        <option value="light">Obsidian light</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main class="tb-main">
+  <aside class="tb-sidebar">
+    <nav class="tb-tabs" role="tablist" aria-label="Testbench mode">
+      <button type="button" class="tb-tab" role="tab" aria-selected="false">Components</button>
+      <button type="button" class="tb-tab" role="tab" aria-selected="false">Showcase</button>
+      <button type="button" class="tb-tab" role="tab" aria-selected="true">Editor</button>
+    </nav>
+    <input type="search" placeholder="Filter files" aria-label="Filter files" value="">
+    <div class="ed-files" id="editor-files">
+      <details class="ed-group" open>
+        <summary><span class="caret">▾</span> <code>src/renderers/</code> <span class="ed-count">7 files</span></summary>
+        <ul class="ed-list">
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">layout.js</span><span class="hint">Stack, Separator, InlineHeader</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">content.js</span><span class="hint">Text, MarkDownRenderer, CodeBlock</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button" aria-current="true" data-dirty="true"><span class="dot"></span><span><span class="name">forms.js</span><span class="hint">Form, Input, Select, CheckBoxGroup…</span></span><span class="tb-mini" data-status="diff">unsaved</span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">data.js</span><span class="hint">Table, EntityList, EditableTable</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">charts.js</span><span class="hint">BarChart, LineChart, PieChart…</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">cards.js</span><span class="hint">Card, OverviewCardBlock, Tag…</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">buttons.js</span><span class="hint">Button, Buttons, IconButton</span></span><span></span></button></li>
+        </ul>
+      </details>
+      <details class="ed-group" open>
+        <summary><span class="caret">▾</span> <code>src/styles/</code> <span class="ed-count">7 files</span></summary>
+        <ul class="ed-list">
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">forms.css</span><span class="hint">fields, labels, validation</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">layout.css</span><span class="hint">stack, separators</span></span><span></span></button></li>
+          <li><button class="ed-file" type="button"><span class="dot"></span><span><span class="name">content.css</span><span class="hint">prose, code, callouts</span></span><span></span></button></li>
+        </ul>
+      </details>
+      <details class="ed-group">
+        <summary><span class="caret">▸</span> <code>generated (read-only)</code> <span class="tb-badge" data-kind="blocked">⛔ blocked</span></summary>
+        <ul class="ed-list">
+          <li><button class="ed-file" type="button" data-locked="true" title="Generated file — edit src/ instead"><span class="dot"></span><span><span class="name">render.js</span><span class="hint">built — open src/renderers/forms.js</span></span><span class="tb-mini">read-only</span></button></li>
+          <li><button class="ed-file" type="button" data-locked="true" title="Generated file — edit src/ instead"><span class="dot"></span><span><span class="name">style.css</span><span class="hint">built — open src/styles/forms.css</span></span><span class="tb-mini">read-only</span></button></li>
+          <li><button class="ed-file" type="button" data-locked="true" title="Generated file — edit src/ instead"><span class="dot"></span><span><span class="name">pack.json</span><span class="hint">manifest — derived from upstream spec</span></span><span class="tb-mini">read-only</span></button></li>
+        </ul>
+      </details>
+      <p class="ed-note">Clicking a generated file shows a read-only notice + “open real source” link. Typing is blocked client-side and rejected with 403 server-side.</p>
+    </div>
+  </aside>
+
+  <section class="tb-view" data-mode="editor">
+    <div class="ed-grid">
+      <div class="ed-col">
+        <div class="ed-panel">
+          <div class="ed-toolbar">
+            <code>src/renderers/forms.js</code>
+            <span class="tb-badge" data-kind="dirty">● unsaved</span>
+            <span class="tb-badge" data-kind="accent">forms group</span>
+            <span class="ed-keys">⌘S save · ⌘⏎ refresh preview</span>
+            <span style="flex:1"></span>
+            <button class="tb-button" type="button">Reset</button>
+            <button class="tb-button" type="button" data-primary="true">Save</button>
+          </div>
+          <pre class="ed-code" aria-label="Source editor"><div class="ed-line"><span class="ed-gutter">38</span><span class="ed-src"><span class="c">// Validation rules expressed as native attributes where possible.</span></span></div><div class="ed-line"><span class="ed-gutter">39</span><span class="ed-src"><span class="k">function</span> <span class="f">ruleAttrs</span><span class="p">(</span>rules<span class="p">,</span> ctx<span class="p">) {</span></span></div><div class="ed-line"><span class="ed-gutter">40</span><span class="ed-src">  <span class="k">if</span> <span class="p">(!</span>rules <span class="p">||</span> <span class="k">typeof</span> rules <span class="p">!==</span> <span class="s">"object"</span><span class="p">)</span> <span class="k">return</span> <span class="s">""</span><span class="p">;</span></span></div><div class="ed-line"><span class="ed-gutter">41</span><span class="ed-src">  <span class="k">let</span> out <span class="p">=</span> <span class="s">""</span><span class="p">;</span></span></div><div class="ed-line" data-error="true"><span class="ed-gutter">42</span><span class="ed-src">  <span class="k">if</span> <span class="p">(</span>rules<span class="p">.</span>required <span class="p">===</span> <span class="n">true</span><span class="p">)</span> out <span class="p">+=</span> <span class="s">" required"</span><span class="p">;</span> <span class="c">// ▲ missing ctx.escape on next edit?</span></span></div><div class="ed-line"><span class="ed-gutter">43</span><span class="ed-src">  <span class="k">if</span> <span class="p">(</span><span class="f">Number.isFinite</span><span class="p">(</span>rules<span class="p">.</span>minLength<span class="p">))</span> out <span class="p">+=</span> <span class="s">` minlength="</span><span class="p">${</span><span class="f">ctx.escape</span><span class="p">(</span>rules<span class="p">.</span>minLength<span class="p">)}</span><span class="s">"`</span><span class="p">;</span></span></div><div class="ed-line"><span class="ed-gutter">44</span><span class="ed-src">  <span class="k">if</span> <span class="p">(</span>rules<span class="p">.</span>pattern <span class="p">!=</span> <span class="n">null</span> <span class="p">&&</span> rules<span class="p">.</span>pattern <span class="p">!==</span> <span class="s">""</span><span class="p">)</span> out <span class="p">+=</span> <span class="s">` pattern="</span><span class="p">${</span><span class="f">ctx.escape</span><span class="p">(</span>rules<span class="p">.</span>pattern<span class="p">)}</span><span class="s">"`</span><span class="p">;</span></span></div><div class="ed-line"><span class="ed-gutter">45</span><span class="ed-src">  <span class="k">return</span> out<span class="p">;</span></span></div><div class="ed-line"><span class="ed-gutter">46</span><span class="ed-src"><span class="p">}</span></span></div><div class="ed-line"><span class="ed-gutter">47</span><span class="ed-src"></span></div><div class="ed-line"><span class="ed-gutter">48</span><span class="ed-src"><span class="f">janus.openui.register</span><span class="p">(</span><span class="s">"Input"</span><span class="p">, (</span>props<span class="p">,</span> ctx<span class="p">) =&gt; {</span></span></div><div class="ed-line"><span class="ed-gutter">49</span><span class="ed-src">  <span class="k">const</span> id <span class="p">=</span> <span class="f">controlId</span><span class="p">(</span>props<span class="p">);</span>  <span class="c">// label links via `for`</span></span></div><div class="ed-line"><span class="ed-gutter">50</span><span class="ed-src">  <span class="k">return</span> <span class="s">`&lt;input id="</span><span class="p">${</span><span class="f">ctx.escape</span><span class="p">(</span>id<span class="p">)}</span><span class="s">"${</span><span class="f">ruleAttrs</span><span class="p">(</span>props<span class="p">.</span>rules<span class="p">,</span> ctx<span class="p">)}</span><span class="s"> /&gt;`</span><span class="p">;</span></span></div><div class="ed-line"><span class="ed-gutter">51</span><span class="ed-src"><span class="p">});</span></span></div></pre>
+        </div>
+
+        <div class="ed-panel ed-problems">
+          <header><strong>Problems</strong> <span class="tb-mini" data-status="error">3</span> <span class="tb-muted">syntax · register · render — debounced check</span></header>
+          <ul>
+            <li class="ed-problem"><span class="tb-mini" data-status="error">[syntax]</span><span class="ed-loc">forms.js : 42 : 18</span><span class="ed-msg">Unexpected token — unclosed template literal in buffer.<small>hint: check backtick pairing before preview refresh</small></span></li>
+            <li class="ed-problem"><span class="tb-mini" data-status="diff">[register]</span><span class="ed-loc">forms.js : scan</span><span class="ed-msg">Duplicate register("Input") — forms.js:48 and layout.js:12.<small>build-pack would throw: registered twice</small></span></li>
+            <li class="ed-problem"><span class="tb-mini" data-status="match">[render]</span><span class="ed-loc">Input · Form</span><span class="ed-msg">Last good render kept — 1 node has data-openui-runtime="missing".<small>preview key #42 · runtime simulation on</small></span></li>
+          </ul>
+        </div>
+
+        <div class="ed-statusbar">
+          <span>saved ✓ <code>14:02:11</code></span><span class="sep">·</span>
+          <span class="tb-badge" data-status="diff">generated: stale — rebuild</span><span class="sep">·</span>
+          <span>previewing <code>buffer</code></span><span class="sep">·</span>
+          <span class="tb-muted"><code>mtime 14:03:56 · sha 9f3a…c1</code></span>
+        </div>
+      </div>
+
+      <div class="ed-col">
+        <div class="ed-panel">
+          <div class="ed-preview-head"><strong>Preview</strong> <span class="tb-badge" data-status="diff">buffer</span> <span class="tb-muted">pinned to current component</span></div>
+          <div class="ed-preview-body">
+            <div class="ed-picker">
+              <select aria-label="Component picker"><option>Form — service request intake</option><option>Input — standalone field</option><option>Select — with SelectItem children</option><option>Table — work-order list</option></select>
+              <label class="ed-check"><input type="checkbox" checked> runtime</label>
+            </div>
+            <div class="ed-canvas">
+              <div class="ed-canvas-bar"><span>Pack</span> <span class="tb-pill">openui-official</span> <span class="tb-mini" data-status="diff">preview #42</span><span class="tb-muted" style="margin-left:auto">455 px · Form</span></div>
+              <div class="ed-banner">⚠ previewing unsaved changes — last good render kept on error</div>
+              <div class="ed-fakeform">
+                <h4>Service request intake</h4>
+                <p>Facilities · request #SR-2041 · validation from edited buffer</p>
+                <div class="ed-row">
+                  <div class="ed-field"><label for="f1">Full name</label><input id="f1" value="A. Okafor"></div>
+                  <div class="ed-field"><label for="f2">Work email</label><input id="f2" value="a.okafor@example.com" data-invalid="true"><span class="ed-err">Enter a valid work email.</span></div>
+                </div>
+                <div class="ed-row">
+                  <div class="ed-field"><label for="f3">Category</label><select id="f3"><option>Plumbing</option><option selected>Electrical</option></select></div>
+                  <div class="ed-field"><label for="f4">Needed by</label><input id="f4" value="2026-12-12"></div>
+                </div>
+                <div class="ed-actions"><button class="tb-button" type="button" data-primary="true">Submit request</button><button class="tb-button" type="button">Save draft</button></div>
+              </div>
+            </div>
+            <div class="ed-canvas">
+              <div class="ed-canvas-bar"><span>React</span> <span class="tb-pill">@openuidev/react-ui</span> <span class="tb-mini" data-status="match">reference</span></div>
+              <pre class="ed-mini-log">{"pane":"editor-pack","key":42,"runtime":true,"markers":1,"editorError":null}</pre>
+            </div>
+            <p class="ed-note">Save runs backup → atomic write → real <code>buildPack()</code> → iframe reload from <code>/render.js</code>. Generated files flip to <span class="tb-badge" data-status="match">in sync</span> and the dirty dot clears. Switching files with an unsaved buffer asks keep / discard.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  document.getElementById('theme').addEventListener('change', function (e) {
+    document.documentElement.setAttribute('data-theme', e.target.value);
+  });
+</script>
+</body>
+</html>

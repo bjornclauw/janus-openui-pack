@@ -503,6 +503,34 @@ test("chart legends toggle series and keep one visible", () => {
   assert.equal(items[0].getAttribute("data-hidden"), "false");
 });
 
+test("pie and stacked legends highlight a series instead of hiding it", () => {
+  const { document } = mountProgram(`root = Stack([
+    PieChart(["Open", "Closed"], [12, 30]),
+    BarChart(["Mon", "Tue"], [Series("Open", [12, 10]), Series("Closed", [3, 2])], "stacked")
+  ])`);
+  const [pie, bar] = document.querySelectorAll(".janus-openui-chart");
+  const click = item => item.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+  const pieItems = pie.querySelectorAll(".janus-openui-legend-item");
+  click(pieItems[0]);
+  assert.equal(pie.getAttribute("data-legend-active"), "0");
+  assert.equal(pie.hasAttribute("data-hidden-series"), false);
+  assert.ok(pie.querySelector(".janus-openui-pie-group.is-legend-hover"));
+  assert.ok(pie.querySelector(".janus-openui-pie-group.is-legend-dim"));
+  assert.equal(pieItems[0].getAttribute("data-active"), "true");
+
+  click(pieItems[0]);
+  assert.equal(pie.hasAttribute("data-legend-active"), false);
+  assert.equal(pie.querySelector(".is-legend-hover"), null);
+
+  const barItems = bar.querySelectorAll(".janus-openui-legend-item");
+  click(barItems[0]);
+  assert.equal(bar.getAttribute("data-legend-active"), "0");
+  assert.equal(bar.hasAttribute("data-hidden-series"), false);
+  assert.ok(bar.querySelector(".janus-openui-series-0.is-legend-hover"));
+  assert.ok(bar.querySelector(".janus-openui-series-1.is-legend-dim"));
+});
+
 test("Tabs mount switches the selected tab and panel", () => {
   const { document } = mountProgram(`root = Stack([
     Tabs([

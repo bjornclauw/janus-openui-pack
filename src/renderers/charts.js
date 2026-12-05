@@ -56,7 +56,7 @@
     const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Bar chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${bars}${J.xTicks(chart, labels, centers, ctx)}</svg>`;
     const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
 
-    return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
+    return `<div class="janus-openui-chart"${stacked ? ' data-chart-variant="stacked"' : ""}${scroll ? ` data-scroll-step="${groupWidth.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;
   }));
 
   janus.openui.register("LineChart", withCartesianScroll((props, ctx) => {
@@ -491,7 +491,7 @@
         `</div>`
       : "";
 
-    return `<div class="janus-openui-chart janus-openui-hbar" data-tip-highlight="dim" data-row-height="${groupHeight}" data-row-count="${labels.length}">` +
+    return `<div class="janus-openui-chart janus-openui-hbar"${stacked ? ' data-chart-variant="stacked"' : ""} data-tip-highlight="dim" data-row-height="${groupHeight}" data-row-count="${labels.length}">` +
       `<div class="janus-openui-hbar-frame">` +
       `<div class="janus-openui-hbar-main">` +
       `<div class="janus-openui-hbar-body" data-chart-scroll-body style="height:${bodyHeight}px">` +

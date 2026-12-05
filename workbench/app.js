@@ -317,6 +317,73 @@ function applyWidth() {
   scheduleCompare(400);
 }
 
+function paneElement(pane) {
+  const frame = frameFor(pane);
+  return frame && frame.closest ? frame.closest(".tb-pane") : null;
+}
+
+function syncFullscreenButtons() {
+  for (const button of document.querySelectorAll("[data-focus]")) {
+    const pane = button.dataset.focus;
+    const target = paneElement(pane);
+    const active = Boolean(target && (
+      document.fullscreenElement === target
+      || target.classList.contains("is-fullscreen")
+    ));
+    const label = `${active ? "Exit" : "Show"} ${pane === "react" ? "React" : "Pack"} fullscreen`;
+    button.dataset.active = String(active);
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+}
+
+function setFallbackFullscreen(pane) {
+  const target = paneElement(pane);
+  if (!target) return;
+  const wasActive = target.classList.contains("is-fullscreen");
+  for (const element of document.querySelectorAll(".tb-pane.is-fullscreen")) {
+    element.classList.remove("is-fullscreen");
+  }
+  document.documentElement.classList.toggle("tb-fullscreen-fallback", !wasActive);
+  if (!wasActive) target.classList.add("is-fullscreen");
+  syncFullscreenButtons();
+}
+
+function togglePaneFullscreen(pane) {
+  const target = paneElement(pane);
+  if (!target) return;
+
+  if (document.fullscreenElement) {
+    if (document.fullscreenElement === target && document.exitFullscreen) {
+      try {
+        const result = document.exitFullscreen();
+        if (result && typeof result.catch === "function") {
+          result.catch(() => setFallbackFullscreen(pane));
+        }
+      } catch (error) {
+        setFallbackFullscreen(pane);
+      }
+    }
+    return;
+  }
+  if (target.classList.contains("is-fullscreen")) {
+    setFallbackFullscreen(pane);
+    return;
+  }
+  if (typeof target.requestFullscreen === "function") {
+    try {
+      const result = target.requestFullscreen();
+      if (result && typeof result.catch === "function") {
+        result.catch(() => setFallbackFullscreen(pane));
+      }
+    } catch (error) {
+      setFallbackFullscreen(pane);
+    }
+  } else {
+    setFallbackFullscreen(pane);
+  }
+}
+
 function summaryText() {
   const counts = { match: 0, diff: 0, missing: 0, error: 0 };
   let size = 0;
@@ -704,7 +771,7 @@ function setMode(mode, { target } = {}) {
   const problemsLabel = refs.problems.closest("label");
   if (problemsLabel) problemsLabel.hidden = mode !== "components";
   refs.scan.hidden = mode !== "components";
-  refs.filter.placeholder = mode === "dashboards" ? "Filter dashboards" : "Filter components";
+  refs.filter.placeholder = mode === "dashboards" ? "Filter showcases" : "Filter components";
 
   if (changed) {
     refs.filter.value = "";
@@ -720,7 +787,7 @@ function setMode(mode, { target } = {}) {
     ? dashboards.map(dashboard => dashboard.id)
     : Object.keys(state.fixtures.programs).sort((a, b) => a.localeCompare(b));
   if (!names.length) {
-    refs.component.textContent = mode === "dashboards" ? "No dashboards yet" : "No components";
+    refs.component.textContent = mode === "dashboards" ? "No showcases yet" : "No components";
     return;
   }
 
@@ -844,6 +911,20 @@ refs.problems.addEventListener("change", applyFilter);
 refs.scan.addEventListener("click", scanAll);
 refs.tabComponents.addEventListener("click", () => setMode("components"));
 refs.tabDashboards.addEventListener("click", () => setMode("dashboards"));
+
+for (const button of document.querySelectorAll("[data-focus]")) {
+  button.addEventListener("click", () => togglePaneFullscreen(button.dataset.focus));
+}
+document.addEventListener("fullscreenchange", syncFullscreenButtons);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const target = document.querySelector(".tb-pane.is-fullscreen");
+  if (!target) return;
+  target.classList.remove("is-fullscreen");
+  document.documentElement.classList.remove("tb-fullscreen-fallback");
+  syncFullscreenButtons();
+});
+syncFullscreenButtons();
 
 async function start() {
   const [fixtures, dashboards] = await Promise.all([

@@ -351,7 +351,42 @@ const JanusOpenUI = (() => {
     const items = Array.from(legend.querySelectorAll("[data-legend-index]"));
     if (!items.length) return () => {};
 
+    // Pie/radial/stacked charts do not reflow when a series disappears, so a
+    // legend click highlights that series instead of hiding it.
+    const highlightMode = (typeof chart.matches === "function"
+      && chart.matches(".janus-openui-pie, .janus-openui-radial, .janus-openui-single-stacked"))
+      || chart.getAttribute("data-chart-variant") === "stacked";
+
+    const seriesMarks = () => Array.from(chart.querySelectorAll("[data-tip-series-class]"));
+
+    const clearHighlight = () => {
+      for (const mark of chart.querySelectorAll(".is-legend-hover, .is-legend-dim")) {
+        mark.classList.remove("is-legend-hover", "is-legend-dim");
+      }
+      items.forEach(item => item.removeAttribute("data-active"));
+      chart.removeAttribute("data-legend-active");
+    };
+
+    const applyHighlight = index => {
+      const targetClass = `janus-openui-series-${index}`;
+      for (const mark of seriesMarks()) {
+        const classes = String(mark.getAttribute("data-tip-series-class") || "").split(/\s+/);
+        const active = classes.includes(targetClass);
+        mark.classList.toggle("is-legend-hover", active);
+        mark.classList.toggle("is-legend-dim", !active);
+      }
+      items.forEach(item => {
+        item.setAttribute("data-active", item.getAttribute("data-legend-index") === index ? "true" : "false");
+      });
+    };
+
     const sync = () => {
+      if (highlightMode) {
+        const active = chart.getAttribute("data-legend-active");
+        if (active != null) applyHighlight(active);
+        else items.forEach(item => item.removeAttribute("data-active"));
+        return;
+      }
       const hidden = hiddenSeriesSet(chart);
       items.forEach(item => {
         const isHidden = hidden.has(item.getAttribute("data-legend-index"));
@@ -362,6 +397,16 @@ const JanusOpenUI = (() => {
     const toggle = item => {
       const index = item.getAttribute("data-legend-index");
       if (index == null) return;
+      if (highlightMode) {
+        if (chart.getAttribute("data-legend-active") === index) {
+          clearHighlight();
+        } else {
+          chart.setAttribute("data-legend-active", index);
+          applyHighlight(index);
+        }
+        hideNow();
+        return;
+      }
       const hidden = hiddenSeriesSet(chart);
       if (hidden.has(index)) {
         hidden.delete(index);
@@ -549,6 +594,8 @@ const JanusOpenUI = (() => {
           if (previous.__janusTooltipCleanup) previous.__janusTooltipCleanup();
           const hiddenSeries = previous.getAttribute("data-hidden-series");
           if (hiddenSeries) next.setAttribute("data-hidden-series", hiddenSeries);
+          const activeLegend = previous.getAttribute("data-legend-active");
+          if (activeLegend != null) next.setAttribute("data-legend-active", activeLegend);
           previous.replaceWith(next);
           current = next;
           tooltipCleanup = attachChartTooltip(current);

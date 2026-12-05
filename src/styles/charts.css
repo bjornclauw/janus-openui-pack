@@ -80,6 +80,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.janus-openui-chart .is-legend-dim {
+  opacity: .35;
+}
+
+.janus-openui-chart .is-legend-hover {
+  opacity: 1;
+}
+
 .janus-openui-chart .is-dim {
   opacity: .35;
 }
@@ -201,6 +209,11 @@
 
 .janus-openui-legend-item[data-hidden="true"] {
   opacity: .3;
+}
+
+.janus-openui-legend-item[data-active="true"] {
+  color: var(--text-normal);
+  font-weight: 600;
 }
 
 .janus-openui-chart[data-hidden-series~="0"] .janus-openui-series-0:not(.janus-openui-legend-item) {
@@ -583,7 +596,8 @@
   transition: opacity 120ms ease;
 }
 
-.janus-openui-pie-group.is-hover .janus-openui-pie-slice {
+.janus-openui-pie-group.is-hover .janus-openui-pie-slice,
+.janus-openui-pie-group.is-legend-hover .janus-openui-pie-slice {
   transform: translate(var(--tx, 0px), var(--ty, 0px));
   filter: brightness(1.15);
 }
@@ -595,8 +609,11 @@
 }
 
 .janus-openui-radial-bar.is-hover,
+.janus-openui-radial-bar.is-legend-hover,
 .janus-openui-single-stacked-seg.is-hover,
-.janus-openui-radar-shape.is-hover {
+.janus-openui-single-stacked-seg.is-legend-hover,
+.janus-openui-radar-shape.is-hover,
+.janus-openui-radar-shape.is-legend-hover {
   filter: brightness(1.15);
 }
 

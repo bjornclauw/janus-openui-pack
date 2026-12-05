@@ -41,7 +41,7 @@
       <aside class="tb-sidebar">
         <nav class="tb-tabs" role="tablist" aria-label="Testbench mode">
           <button id="tab-components" type="button" class="tb-tab" role="tab" aria-selected="true">Components</button>
-          <button id="tab-dashboards" type="button" class="tb-tab" role="tab" aria-selected="false">Dashboards</button>
+          <button id="tab-dashboards" type="button" class="tb-tab" role="tab" aria-selected="false">Showcase</button>
         </nav>
         <input id="filter" placeholder="Filter components" autocomplete="off">
         <label class="tb-problems"><input id="problems" type="checkbox"> Structural problems only</label>
@@ -60,11 +60,19 @@
 
         <div class="tb-panes">
           <figure class="tb-pane">
-            <figcaption>React <span class="tb-pill">@openuidev/react-ui</span><span class="tb-size" id="react-size"></span><span class="tb-component" id="react-component"></span></figcaption>
+            <figcaption>React <span class="tb-pill">@openuidev/react-ui</span><span class="tb-size" id="react-size"></span><span class="tb-component" id="react-component"></span>
+              <button type="button" class="tb-focus" data-focus="react" aria-label="Show React fullscreen" title="Show React fullscreen">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </figcaption>
             <iframe id="react" title="React component"></iframe>
           </figure>
           <figure class="tb-pane">
-            <figcaption>Pack <span class="tb-pill">openui-official</span><span class="tb-size" id="pack-size"></span><span class="tb-component" id="pack-component"></span></figcaption>
+            <figcaption>Pack <span class="tb-pill">openui-official</span><span class="tb-size" id="pack-size"></span><span class="tb-component" id="pack-component"></span>
+              <button type="button" class="tb-focus" data-focus="pack" aria-label="Show Pack fullscreen" title="Show Pack fullscreen">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </figcaption>
             <iframe id="pack" title="Pack component"></iframe>
           </figure>
         </div>

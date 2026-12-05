@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
@@ -25,18 +25,58 @@ const ICON_NAMES = {
   "trending-down": "TrendingDown"
 };
 
+function iconSymbol(name) {
+  if (ICON_NAMES[name]) return ICON_NAMES[name];
+  return String(name)
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+function usedIconNames() {
+  const names = new Set(Object.keys(ICON_NAMES));
+  const sources = [];
+  try {
+    for (const file of readdirSync(join(here, "dashboards"))) {
+      if (file.endsWith(".mjs")) sources.push(readFileSync(join(here, "dashboards", file), "utf8"));
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  try {
+    sources.push(readFileSync(join(here, "fixtures.json"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  try {
+    sources.push(readFileSync(join(root, "examples", "component-showcase.md"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  for (const source of sources) {
+    for (const match of source.matchAll(/Icon\(\s*"([^"]+)"/g)) names.add(match[1]);
+  }
+  return names;
+}
+
 function writeIconMap() {
   mkdirSync(join(here, "dist"), { recursive: true });
   const map = {};
-  for (const [name, symbol] of Object.entries(ICON_NAMES)) {
-    const Icon = icons[symbol];
-    if (!Icon) continue;
+  const missing = [];
+  for (const name of usedIconNames()) {
+    const Icon = icons[iconSymbol(name)];
+    if (!Icon) {
+      missing.push(name);
+      continue;
+    }
     map[name] = renderToStaticMarkup(createElement(Icon, {
       size: "1em",
       strokeWidth: 2,
       "aria-hidden": true
     }));
   }
+  if (missing.length) console.warn(`Unresolved icons: ${missing.join(", ")}`);
   writeFileSync(join(here, "dist", "icons.json"), JSON.stringify(map));
 }
 

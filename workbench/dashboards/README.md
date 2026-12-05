@@ -1,6 +1,7 @@
-# Dashboard presets
+# Showcase scenes
 
-Each `.mjs` file in this directory exports one dashboard:
+Each `.mjs` file in this directory exports one showcase scene (a dashboard or a real Obsidian
+workflow):
 
 ```js
 export default {
@@ -18,11 +19,13 @@ Rules:
 - `id` is lowercase kebab-case and unique.
 - `program` must start with `root = Stack([` and parse against `pack.json`.
 - Use only components from the official pack; see `examples/component-showcase.md`.
-- Keep the dashboard useful at note width: 3–5 KPI tiles, then charts/tables/lists.
+- Build a believable surface, not a component sampler. Vary the layout by use case.
+- Include future interaction points: selectable tabs, filters, forms, modals and actions.
 - Prefer real operational language over lorem ipsum, but keep the data self-contained.
 
 Validate everything with:
 
 ```sh
 node scripts/check-dashboards.mjs
+node scripts/check-component-coverage.mjs
 ```

@@ -520,6 +520,59 @@ body {
   color: var(--text-muted);
 }
 
+.tb-focus {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tb-focus:hover,
+.tb-focus[data-active="true"] {
+  color: var(--text-normal);
+  border-color: var(--background-modifier-border);
+  background: var(--background-modifier-hover);
+}
+
+.tb-focus:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.tb-pane:fullscreen,
+.tb-pane.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+  background: var(--background-primary);
+}
+
+.tb-pane.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.tb-pane:fullscreen iframe,
+.tb-pane.is-fullscreen iframe {
+  flex: 1 1 auto;
+  height: 100% !important;
+}
+
+.tb-fullscreen-fallback,
+.tb-fullscreen-fallback body {
+  overflow: hidden;
+}
+
 .tb-pill {
   padding: 1px 6px;
   border-radius: 999px;

@@ -118,10 +118,13 @@ also expose a landscape/portrait/mixed orientation toggle, and components with c
 show **More items**, which repeats those items up to 3x so overflow controls can be exercised.
 It is dev tooling and is not part of the pack.
 
-The **Dashboards** tab renders curated multi-component programs for real audiences
-(maintenance, sales, support, executive, marketing). They use the same React/pack panes and
-the panes expand to the full dashboard height. Each preset lives in `workbench/dashboards/`;
-run `node scripts/check-dashboards.mjs` or `npm test` after editing one.
+The **Showcase** tab renders curated multi-component scenes for real
+audiences and Obsidian workflows: maintenance, incident response, request intake, deal room,
+growth analytics, task manager, knowledge runbook and media library. They use the same
+React/pack panes and the panes expand to the full scene height. Each pane has a fullscreen
+button for clean inspection or screenshots. Each scene lives in
+`workbench/dashboards/`; run `node scripts/check-dashboards.mjs`,
+`node scripts/check-component-coverage.mjs` or `npm test` after editing one.
 
 ## Native renderer coverage
 
