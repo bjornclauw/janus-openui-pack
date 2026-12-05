@@ -113,9 +113,11 @@
 
   janus.openui.register("ImageText", (props, ctx) => {
     const layout = props.layout || "horizontal";
-    const size = typeof props.imageSize === "number" && Number.isFinite(props.imageSize) && props.imageSize > 0
-      ? ` style="width:${Math.round(props.imageSize)}px;height:${Math.round(props.imageSize)}px"`
-      : "";
+    // Keep the thumbnail meaningful even when the model passes a tiny imageSize.
+    const imageSize = typeof props.imageSize === "number" && Number.isFinite(props.imageSize) && props.imageSize > 0
+      ? Math.max(48, Math.round(props.imageSize))
+      : 48;
+    const size = ` style="width:${imageSize}px;height:${imageSize}px"`;
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
     const src = J.resolveAsset(ctx, props.src);
     const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy"${size}>`;

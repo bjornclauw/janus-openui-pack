@@ -192,6 +192,7 @@ function numberValue(key, spec, variant) {
   if (key === "width") return 120;
   if (key === "height") return 240;
   if (key === "x") return variant;
+  if (key === "imageSize") return 48;
   if (key === "y") return variant * 2;
   if (key === "z") return 10 + variant * 5;
   return 12;

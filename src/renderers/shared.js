@@ -55,7 +55,7 @@ const JanusOpenUI = (() => {
       const percent = total > 0 && typeof item.value === "number"
         ? ` <span class="janus-openui-legend-percent">${options.space ? value.replace("%", " %") : value}</span>`
         : "";
-      return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
+      return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}" data-legend-index="${index}" tabindex="0" data-hidden="false"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
     }).join("")}</div>`;
   }
 
@@ -243,6 +243,20 @@ const JanusOpenUI = (() => {
     return marks;
   }
 
+  function hiddenSeriesSet(chart) {
+    const raw = chart && chart.getAttribute ? chart.getAttribute("data-hidden-series") : "";
+    return new Set(String(raw || "").split(/\s+/).filter(Boolean));
+  }
+
+  function isHiddenSeriesMark(chart, mark) {
+    const hidden = hiddenSeriesSet(chart);
+    if (!hidden.size) return false;
+    for (const index of hidden) {
+      if (mark.classList.contains(`janus-openui-series-${index}`)) return true;
+    }
+    return false;
+  }
+
   function ensureTipAria(chart) {
     for (const element of chart.querySelectorAll("[data-tip-index]")) {
       if (element.getAttribute("aria-label")) continue;
@@ -282,6 +296,7 @@ const JanusOpenUI = (() => {
     for (const mark of marks) {
       // Hit overlays only resolve the group; the visible marks define the rows.
       if (mark.classList.contains("janus-openui-tip-hit")) continue;
+      if (isHiddenSeriesMark(chart, mark)) continue;
       if (!mark.getAttribute("data-tip-series") && !mark.getAttribute("data-tip-value")) continue;
       const row = document.createElement("div");
       row.className = "janus-openui-chart-tooltip-row";
@@ -328,6 +343,67 @@ const JanusOpenUI = (() => {
       }
     }
     return best;
+  }
+
+  function attachLegendToggle(chart, hideNow) {
+    const legend = chart.querySelector(".janus-openui-legend");
+    if (!legend) return () => {};
+    const items = Array.from(legend.querySelectorAll("[data-legend-index]"));
+    if (!items.length) return () => {};
+
+    const sync = () => {
+      const hidden = hiddenSeriesSet(chart);
+      items.forEach(item => {
+        const isHidden = hidden.has(item.getAttribute("data-legend-index"));
+        item.setAttribute("data-hidden", isHidden ? "true" : "false");
+      });
+    };
+
+    const toggle = item => {
+      const index = item.getAttribute("data-legend-index");
+      if (index == null) return;
+      const hidden = hiddenSeriesSet(chart);
+      if (hidden.has(index)) {
+        hidden.delete(index);
+      } else if (hidden.size < items.length - 1) {
+        hidden.add(index);
+      } else {
+        // React keeps at least one series visible.
+        return;
+      }
+      if (hidden.size) chart.setAttribute("data-hidden-series", Array.from(hidden).join(" "));
+      else chart.removeAttribute("data-hidden-series");
+      sync();
+      hideNow();
+    };
+
+    const targetItem = event => {
+      const target = event.target && event.target.closest
+        ? event.target.closest("[data-legend-index]")
+        : null;
+      return target && legend.contains(target) ? target : null;
+    };
+    const onClick = event => {
+      const item = targetItem(event);
+      if (!item) return;
+      event.preventDefault();
+      toggle(item);
+    };
+    const onKeyDown = event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const item = targetItem(event);
+      if (!item) return;
+      event.preventDefault();
+      toggle(item);
+    };
+
+    legend.addEventListener("click", onClick);
+    legend.addEventListener("keydown", onKeyDown);
+    sync();
+    return () => {
+      legend.removeEventListener("click", onClick);
+      legend.removeEventListener("keydown", onKeyDown);
+    };
   }
 
   function attachChartTooltip(chart) {
@@ -414,12 +490,14 @@ const JanusOpenUI = (() => {
     chart.addEventListener("pointermove", move);
     chart.addEventListener("pointerleave", hideNow);
     chart.addEventListener("pointercancel", hideNow);
+    const legendCleanup = attachLegendToggle(chart, hideNow);
 
     const cleanup = () => {
       clearTimeout(hideTimer);
       chart.removeEventListener("pointermove", move);
       chart.removeEventListener("pointerleave", hideNow);
       chart.removeEventListener("pointercancel", hideNow);
+      legendCleanup();
       setTipHighlight(chart, null);
       tip.remove();
       delete chart.__janusTooltipCleanup;
@@ -469,6 +547,8 @@ const JanusOpenUI = (() => {
 
           const previous = current;
           if (previous.__janusTooltipCleanup) previous.__janusTooltipCleanup();
+          const hiddenSeries = previous.getAttribute("data-hidden-series");
+          if (hiddenSeries) next.setAttribute("data-hidden-series", hiddenSeries);
           previous.replaceWith(next);
           current = next;
           tooltipCleanup = attachChartTooltip(current);

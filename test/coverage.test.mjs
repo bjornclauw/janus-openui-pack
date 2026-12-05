@@ -70,7 +70,9 @@ function accessibleName(element) {
 
 function withoutGeneratedIds(markup) {
   // Generated ids are sequential per render (unique by design), so compare everything else.
-  return markup.replace(/="janus-openui-[a-z-]+-\d+[^"]*"/g, '="janus-openui-uid"');
+  return markup
+    .replace(/="janus-openui-[a-z-]+-\d+[^"]*"/g, '="janus-openui-uid"')
+    .replace(/url\(#janus-openui-[a-z-]+-\d+[^)]*\)/g, "url(#janus-openui-uid)");
 }
 
 test("the showcase provides a valid fixture for every component", () => {

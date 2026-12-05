@@ -145,7 +145,7 @@
 .janus-openui-tabs {
   display: flex;
   flex-direction: column;
-  gap: .5rem;
+  gap: 1.125rem;
   min-width: 0;
 }
 
@@ -252,6 +252,13 @@
 .janus-openui-tabs [role="tab"]:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
+}
+
+.janus-openui-tabs [role="tabpanel"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: .125rem 0;
 }
 
 .janus-openui-tabs [role="tabpanel"][hidden] {
@@ -1342,10 +1349,10 @@
 
 .janus-openui-entity-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: .4rem 0;
+  padding: .75rem 0;
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
@@ -1356,13 +1363,16 @@
 .janus-openui-entity-row dt {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .janus-openui-entity-row dd {
   margin: 0;
   color: var(--text-normal);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
   text-align: right;
 }
 
@@ -1374,8 +1384,6 @@
 .janus-openui-entity-row[data-section="header"] dd {
   color: var(--text-muted);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .02em;
 }
 
 .janus-openui-entity-row[data-section="footer"] {
@@ -1387,8 +1395,17 @@
   font-weight: 600;
 }
 
+.janus-openui-entity-row[data-section="footer"] dd {
+  font-size: 1.125rem;
+}
+
 .janus-openui-entity-list[data-size="small"] .janus-openui-entity-row {
-  padding: .2rem 0;
+  padding: .75rem 0;
+}
+
+.janus-openui-entity-list[data-size="small"] .janus-openui-entity-row dt,
+.janus-openui-entity-list[data-size="small"] .janus-openui-entity-row dd {
+  font-size: .875rem;
 }
 
 .janus-openui-list {
@@ -1416,13 +1433,18 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 50%;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-m, 8px);
   background: var(--background-secondary);
   color: var(--text-muted);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
   line-height: 1;
+}
+
+.janus-openui-list[data-size="small"] .janus-openui-list-index {
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .janus-openui-list-media {
@@ -1655,9 +1677,9 @@
 
 .janus-openui-mediaimage {
   flex: 0 0 auto;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-s);
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-m, 8px);
   object-fit: cover;
 }
 
@@ -2162,6 +2184,65 @@
   justify-content: center;
 }
 
+.janus-openui-legend-item {
+  border-radius: var(--radius-s, 4px);
+  cursor: pointer;
+  user-select: none;
+}
+
+.janus-openui-legend-item:hover {
+  color: var(--text-normal);
+}
+
+.janus-openui-legend-item:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.janus-openui-legend-item[data-hidden="true"] {
+  opacity: .3;
+}
+
+.janus-openui-chart[data-hidden-series~="0"] .janus-openui-series-0:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="1"] .janus-openui-series-1:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="2"] .janus-openui-series-2:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="3"] .janus-openui-series-3:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="4"] .janus-openui-series-4:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="5"] .janus-openui-series-5:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="6"] .janus-openui-series-6:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="7"] .janus-openui-series-7:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .janus-openui-hbar-frame {
   display: flex;
   align-items: stretch;
@@ -2429,8 +2510,6 @@
 }
 
 .janus-openui-area {
-  fill: var(--janus-openui-series-color);
-  fill-opacity: .18;
   stroke: none;
 }
 

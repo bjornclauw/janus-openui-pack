@@ -440,6 +440,28 @@ test("charts keep one tooltip, drop native titles and clean up", () => {
   assert.equal(chart.querySelector(".janus-openui-chart-tooltip"), null);
 });
 
+test("chart legends toggle series and keep one visible", () => {
+  const { document } = mountProgram(`root = Stack([
+    BarChart(["Mon", "Tue"], [Series("Open", [12, 10]), Series("Closed", [3, 2])])
+  ])`);
+
+  const chart = document.querySelector(".janus-openui-chart");
+  const items = chart.querySelectorAll(".janus-openui-legend-item");
+  const click = item => item.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+  click(items[0]);
+  assert.equal(chart.getAttribute("data-hidden-series"), "0");
+  assert.equal(items[0].getAttribute("data-hidden"), "true");
+  assert.equal(items[1].getAttribute("data-hidden"), "false");
+
+  click(items[1]);
+  assert.equal(chart.getAttribute("data-hidden-series"), "0", "the last visible series stays visible");
+
+  click(items[0]);
+  assert.equal(chart.hasAttribute("data-hidden-series"), false);
+  assert.equal(items[0].getAttribute("data-hidden"), "false");
+});
+
 test("Tabs mount switches the selected tab and panel", () => {
   const { document } = mountProgram(`root = Stack([
     Tabs([

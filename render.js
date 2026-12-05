@@ -58,7 +58,7 @@ const JanusOpenUI = (() => {
       const percent = total > 0 && typeof item.value === "number"
         ? ` <span class="janus-openui-legend-percent">${options.space ? value.replace("%", " %") : value}</span>`
         : "";
-      return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
+      return `<span class="janus-openui-legend-item janus-openui-series-${index % SERIES_COUNT}" data-legend-index="${index}" tabindex="0" data-hidden="false"><i class="janus-openui-swatch"></i><span>${ctx.escape(item.label)}</span>${percent}</span>`;
     }).join("")}</div>`;
   }
 
@@ -246,6 +246,20 @@ const JanusOpenUI = (() => {
     return marks;
   }
 
+  function hiddenSeriesSet(chart) {
+    const raw = chart && chart.getAttribute ? chart.getAttribute("data-hidden-series") : "";
+    return new Set(String(raw || "").split(/\s+/).filter(Boolean));
+  }
+
+  function isHiddenSeriesMark(chart, mark) {
+    const hidden = hiddenSeriesSet(chart);
+    if (!hidden.size) return false;
+    for (const index of hidden) {
+      if (mark.classList.contains(`janus-openui-series-${index}`)) return true;
+    }
+    return false;
+  }
+
   function ensureTipAria(chart) {
     for (const element of chart.querySelectorAll("[data-tip-index]")) {
       if (element.getAttribute("aria-label")) continue;
@@ -285,6 +299,7 @@ const JanusOpenUI = (() => {
     for (const mark of marks) {
       // Hit overlays only resolve the group; the visible marks define the rows.
       if (mark.classList.contains("janus-openui-tip-hit")) continue;
+      if (isHiddenSeriesMark(chart, mark)) continue;
       if (!mark.getAttribute("data-tip-series") && !mark.getAttribute("data-tip-value")) continue;
       const row = document.createElement("div");
       row.className = "janus-openui-chart-tooltip-row";
@@ -331,6 +346,67 @@ const JanusOpenUI = (() => {
       }
     }
     return best;
+  }
+
+  function attachLegendToggle(chart, hideNow) {
+    const legend = chart.querySelector(".janus-openui-legend");
+    if (!legend) return () => {};
+    const items = Array.from(legend.querySelectorAll("[data-legend-index]"));
+    if (!items.length) return () => {};
+
+    const sync = () => {
+      const hidden = hiddenSeriesSet(chart);
+      items.forEach(item => {
+        const isHidden = hidden.has(item.getAttribute("data-legend-index"));
+        item.setAttribute("data-hidden", isHidden ? "true" : "false");
+      });
+    };
+
+    const toggle = item => {
+      const index = item.getAttribute("data-legend-index");
+      if (index == null) return;
+      const hidden = hiddenSeriesSet(chart);
+      if (hidden.has(index)) {
+        hidden.delete(index);
+      } else if (hidden.size < items.length - 1) {
+        hidden.add(index);
+      } else {
+        // React keeps at least one series visible.
+        return;
+      }
+      if (hidden.size) chart.setAttribute("data-hidden-series", Array.from(hidden).join(" "));
+      else chart.removeAttribute("data-hidden-series");
+      sync();
+      hideNow();
+    };
+
+    const targetItem = event => {
+      const target = event.target && event.target.closest
+        ? event.target.closest("[data-legend-index]")
+        : null;
+      return target && legend.contains(target) ? target : null;
+    };
+    const onClick = event => {
+      const item = targetItem(event);
+      if (!item) return;
+      event.preventDefault();
+      toggle(item);
+    };
+    const onKeyDown = event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const item = targetItem(event);
+      if (!item) return;
+      event.preventDefault();
+      toggle(item);
+    };
+
+    legend.addEventListener("click", onClick);
+    legend.addEventListener("keydown", onKeyDown);
+    sync();
+    return () => {
+      legend.removeEventListener("click", onClick);
+      legend.removeEventListener("keydown", onKeyDown);
+    };
   }
 
   function attachChartTooltip(chart) {
@@ -417,12 +493,14 @@ const JanusOpenUI = (() => {
     chart.addEventListener("pointermove", move);
     chart.addEventListener("pointerleave", hideNow);
     chart.addEventListener("pointercancel", hideNow);
+    const legendCleanup = attachLegendToggle(chart, hideNow);
 
     const cleanup = () => {
       clearTimeout(hideTimer);
       chart.removeEventListener("pointermove", move);
       chart.removeEventListener("pointerleave", hideNow);
       chart.removeEventListener("pointercancel", hideNow);
+      legendCleanup();
       setTipHighlight(chart, null);
       tip.remove();
       delete chart.__janusTooltipCleanup;
@@ -472,6 +550,8 @@ const JanusOpenUI = (() => {
 
           const previous = current;
           if (previous.__janusTooltipCleanup) previous.__janusTooltipCleanup();
+          const hiddenSeries = previous.getAttribute("data-hidden-series");
+          if (hiddenSeries) next.setAttribute("data-hidden-series", hiddenSeries);
           previous.replaceWith(next);
           current = next;
           tooltipCleanup = attachChartTooltip(current);
@@ -1773,9 +1853,11 @@ const JanusOpenUI = (() => {
 
   janus.openui.register("ImageText", (props, ctx) => {
     const layout = props.layout || "horizontal";
-    const size = typeof props.imageSize === "number" && Number.isFinite(props.imageSize) && props.imageSize > 0
-      ? ` style="width:${Math.round(props.imageSize)}px;height:${Math.round(props.imageSize)}px"`
-      : "";
+    // Keep the thumbnail meaningful even when the model passes a tiny imageSize.
+    const imageSize = typeof props.imageSize === "number" && Number.isFinite(props.imageSize) && props.imageSize > 0
+      ? Math.max(48, Math.round(props.imageSize))
+      : 48;
+    const size = ` style="width:${imageSize}px;height:${imageSize}px"`;
     const alt = props.alt != null ? ctx.escape(props.alt) : "";
     const src = J.resolveAsset(ctx, props.src);
     const image = `<img class="janus-openui-mediaimage" src="${ctx.escape(src)}" alt="${alt}" loading="lazy"${size}>`;
@@ -2130,18 +2212,15 @@ const JanusOpenUI = (() => {
     let chart = J.frame(props, 180);
     const scroll = cartesianScroll(chart, labels.length);
     if (scroll) chart = { ...chart, width: scroll.width, plotWidth: scroll.plotWidth };
-    // React area charts stack their series by default, so the value axis spans
-    // the running totals rather than each individual series.
-    const totals = labels.map((_, index) =>
-      values.reduce((sum, row) => sum + Math.max(0, Number(row[index]) || 0), 0)
-    );
-    const axis = J.axisTicks(Math.max(...totals, 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
+    // Independent series: each area spans its own values down to the axis.
+    const axis = J.axisTicks(Math.max(...values.flat().map(value => Math.max(0, Number(value) || 0)), 1), Math.max(2, Math.floor(chart.plotHeight / 40)));
     const max = axis.max;
     const step = labels.length > 1 ? chart.plotWidth / (labels.length - 1) : 0;
     const positions = labels.map((_, index) => labels.length > 1 ? chart.left + step * index : chart.left + chart.plotWidth / 2);
     const stepped = props.variant === "step";
     const yOf = value => chart.baseline - (Math.max(0, value) / max) * chart.plotHeight;
-    let areas = "";
+    const areas = [];
+    const gradientBase = J.uid("janus-openui-area");
     let paths = "";
     let dots = "";
 
@@ -2165,9 +2244,9 @@ const JanusOpenUI = (() => {
       hits += `<rect class="janus-openui-tip-hit" x="${x0.toFixed(1)}" y="${chart.top.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${chart.plotHeight.toFixed(1)}" fill="transparent" data-tip-index="${index}" data-tip-label="${ctx.escape(label)}"><title>${ctx.escape(label)}</title></rect>`;
     });
 
-    const base = labels.map(() => 0);
     values.forEach((row, seriesIndex) => {
       const cls = `janus-openui-series-${seriesIndex % J.SERIES_COUNT}`;
+      const gradientId = `${gradientBase}-${seriesIndex}`;
       const flush = segment => {
         if (!segment.length) return;
         let d = `M${segment[0].x.toFixed(1)} ${segment[0].y.toFixed(1)}`;
@@ -2178,7 +2257,7 @@ const JanusOpenUI = (() => {
         paths += `<path class="janus-openui-line ${cls}" d="${d}"/>`;
         const first = segment[0];
         const last = segment[segment.length - 1];
-        areas += `<path class="janus-openui-area ${cls}" d="${d} L${last.x.toFixed(1)} ${last.baseY.toFixed(1)} L${first.x.toFixed(1)} ${first.baseY.toFixed(1)} Z"/>`;
+        areas.push(`<path class="janus-openui-area ${cls}" fill="url(#${gradientId})" d="${d} L${last.x.toFixed(1)} ${chart.baseline.toFixed(1)} L${first.x.toFixed(1)} ${chart.baseline.toFixed(1)} Z"/>`);
       };
       let segment = [];
       row.forEach((value, index) => {
@@ -2187,19 +2266,21 @@ const JanusOpenUI = (() => {
           segment = [];
           return;
         }
-        const amount = Math.max(0, Number(value) || 0);
         const x = positions[index];
-        const y = yOf(base[index] + amount);
-        segment.push({ x, y, baseY: yOf(base[index]) });
+        const y = yOf(value);
+        segment.push({ x, y });
         dots += `<circle class="${cls} janus-openui-tip-mark" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" data-tip-index="${index}" data-tip-label="${ctx.escape(labels[index])}" data-tip-series="${ctx.escape(String(series[seriesIndex].category ?? ""))}" data-tip-value="${ctx.escape(ctx.formatNumber(value))}" data-tip-series-class="${cls}"><title>${ctx.escape(`${labels[index]} · ${series[seriesIndex].category}: ${ctx.formatNumber(value)}`)}</title></circle>`;
       });
       flush(segment);
-      row.forEach((value, index) => {
-        if (value !== null) base[index] += Math.max(0, Number(value) || 0);
-      });
     });
 
-    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Area chart")}">${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${areas}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
+    const defs = values.map((_, seriesIndex) =>
+      `<linearGradient id="${gradientBase}-${seriesIndex}" class="janus-openui-series-${seriesIndex % J.SERIES_COUNT}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="5%" style="stop-color:var(--janus-openui-series-color);stop-opacity:.6"/>` +
+      `<stop offset="95%" style="stop-color:var(--janus-openui-series-color);stop-opacity:0"/>` +
+      `</linearGradient>`
+    ).join("");
+    const svg = `<svg viewBox="0 0 ${chart.width} ${chart.height}"${scroll ? ` width="${chart.width}" style="width:${chart.width}px;max-width:none"` : ""} role="img" aria-label="${ctx.escape("Area chart")}"><defs>${defs}</defs>${J.yAxis(chart, axis.values, ctx, axis.max)}${hits}${areas.join("")}${paths}${dots}${J.xTicks(chart, labels, positions, ctx)}</svg>`;
     const plot = scroll ? cartesianScrollPlot(ctx, svg) : svg;
 
     return `<div class="janus-openui-chart"${scroll ? ` data-scroll-step="${step.toFixed(1)}"` : ""} data-tip-highlight="dim">${J.yLabel(props, ctx)}${plot}${J.xLabel(props, ctx)}${J.legend(series.map(item => ({ label: item.category })), ctx)}</div>`;

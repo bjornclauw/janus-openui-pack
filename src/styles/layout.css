@@ -143,7 +143,7 @@
 .janus-openui-tabs {
   display: flex;
   flex-direction: column;
-  gap: .5rem;
+  gap: 1.125rem;
   min-width: 0;
 }
 
@@ -250,6 +250,13 @@
 .janus-openui-tabs [role="tab"]:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
+}
+
+.janus-openui-tabs [role="tabpanel"] {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: .125rem 0;
 }
 
 .janus-openui-tabs [role="tabpanel"][hidden] {

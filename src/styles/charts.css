@@ -184,6 +184,65 @@
   justify-content: center;
 }
 
+.janus-openui-legend-item {
+  border-radius: var(--radius-s, 4px);
+  cursor: pointer;
+  user-select: none;
+}
+
+.janus-openui-legend-item:hover {
+  color: var(--text-normal);
+}
+
+.janus-openui-legend-item:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.janus-openui-legend-item[data-hidden="true"] {
+  opacity: .3;
+}
+
+.janus-openui-chart[data-hidden-series~="0"] .janus-openui-series-0:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="1"] .janus-openui-series-1:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="2"] .janus-openui-series-2:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="3"] .janus-openui-series-3:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="4"] .janus-openui-series-4:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="5"] .janus-openui-series-5:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="6"] .janus-openui-series-6:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.janus-openui-chart[data-hidden-series~="7"] .janus-openui-series-7:not(.janus-openui-legend-item) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .janus-openui-hbar-frame {
   display: flex;
   align-items: stretch;
@@ -451,8 +510,6 @@
 }
 
 .janus-openui-area {
-  fill: var(--janus-openui-series-color);
-  fill-opacity: .18;
   stroke: none;
 }
 

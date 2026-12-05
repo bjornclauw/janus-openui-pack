@@ -178,10 +178,10 @@
 
 .janus-openui-entity-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: .4rem 0;
+  padding: .75rem 0;
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
@@ -192,13 +192,16 @@
 .janus-openui-entity-row dt {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .janus-openui-entity-row dd {
   margin: 0;
   color: var(--text-normal);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
   text-align: right;
 }
 
@@ -210,8 +213,6 @@
 .janus-openui-entity-row[data-section="header"] dd {
   color: var(--text-muted);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .02em;
 }
 
 .janus-openui-entity-row[data-section="footer"] {
@@ -223,8 +224,17 @@
   font-weight: 600;
 }
 
+.janus-openui-entity-row[data-section="footer"] dd {
+  font-size: 1.125rem;
+}
+
 .janus-openui-entity-list[data-size="small"] .janus-openui-entity-row {
-  padding: .2rem 0;
+  padding: .75rem 0;
+}
+
+.janus-openui-entity-list[data-size="small"] .janus-openui-entity-row dt,
+.janus-openui-entity-list[data-size="small"] .janus-openui-entity-row dd {
+  font-size: .875rem;
 }
 
 .janus-openui-list {
@@ -252,13 +262,18 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 50%;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-m, 8px);
   background: var(--background-secondary);
   color: var(--text-muted);
-  font-size: var(--font-ui-medium, 14px);
+  font-size: 1rem;
   line-height: 1;
+}
+
+.janus-openui-list[data-size="small"] .janus-openui-list-index {
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .janus-openui-list-media {
