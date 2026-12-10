@@ -167,12 +167,14 @@ Notes:
 5. Run `npm test` and update the renderers if the vocabulary changed.
 6. Commit the generated files and lockfile together.
 
-CI runs the same build and test steps and fails when `pack.json` is stale.
+CI fails when the committed `pack.json`, `render.js` or `style.css` do not match the
+sources, then builds the pack and uploads `openui-official.zip` as a workflow artifact.
 
 ## Release
 
 Bump `version` in `package.json`, run `npm run build`, commit the manifest, then push a
-matching `v*` tag. The release workflow verifies the pack, runs the tests, and attaches
+matching `v*` tag. The release workflow refuses a tag that does not match the package
+version, verifies the pack, runs the tests, builds the pack from source, and attaches
 `openui-official.zip` plus the individual pack files to the GitHub release.
 
 Janus should install a released pack only after the Obsidian policy on downloading plugin

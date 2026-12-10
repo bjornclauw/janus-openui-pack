@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "openui-official",
   "name": "OpenUI official components",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "source": "@openuidev/react-ui@0.20.3",
   "root": "Stack",
   "defs": {

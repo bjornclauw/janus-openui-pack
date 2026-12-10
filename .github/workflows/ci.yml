@@ -9,12 +9,25 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run test:note
+      - name: Build the pack
+        run: npm run build
+      - name: Package the pack
+        run: |
+          mkdir -p dist/openui-official
+          cp pack.json render.js style.css README.md dist/openui-official/
+          cd dist
+          zip -r ../openui-official.zip openui-official
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openui-official
+          path: openui-official.zip
+          if-no-files-found: error

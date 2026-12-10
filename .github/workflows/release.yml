@@ -12,22 +12,31 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run test:note
+      - name: Check the tag matches the pack version
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package version $version." >&2
+            exit 1
+          fi
+      - name: Build the pack
+        run: npm run build
       - name: Build release bundle
         run: |
           mkdir -p dist/openui-official
           cp pack.json render.js style.css README.md dist/openui-official/
           cd dist
           zip -r ../openui-official.zip openui-official
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             openui-official.zip
