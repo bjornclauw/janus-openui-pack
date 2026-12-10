@@ -1,0 +1,8 @@
+$count = 3
+notes = Query("vault_notes", {folder: "Notes"}, {rows: [], total: 0})
+root = Stack([
+  CardHeader("Preview"),
+  TextContent("Notes found: " + notes.total),
+  MetricIndicatorInline("" + $count, "clicks"),
+  Button("Add one", @Set($count, $count + 1))
+])

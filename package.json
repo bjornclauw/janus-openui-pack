@@ -19,7 +19,9 @@
     "test:fixtures": "node --test test/fixtures.test.mjs",
     "test:note": "node scripts/check-note.mjs examples/component-showcase.md",
     "check:dashboards": "node scripts/check-dashboards.mjs",
-    "check:components": "node scripts/check-component-coverage.mjs"
+    "check:components": "node scripts/check-component-coverage.mjs",
+    "check:release": "node scripts/check-release.mjs",
+    "screenshot": "node scripts/screenshot.mjs"
   },
   "devDependencies": {
     "@openuidev/lang-core": "1.2.1",

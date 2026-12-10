@@ -8,10 +8,17 @@ source map and done checklist; `contract/openui-runtime-v1.md` is the frozen run
 
 Renderer work does not need the plugin source or the Obsidian API. Use `pack.json` for exact
 props, the upstream `@openuidev/react-ui` source in `node_modules` for behaviour, and
-`npm run preview` to render locally. Switch to `obsidian-janus` only for contract changes, the
+`npm run preview` to render locally (mock runtime), or `npm run screenshot` for the real Janus runtime. Switch to `obsidian-janus` only for contract changes, the
 manifest format, prompt integration or runtime behaviour. Real-pair integration is tested
 there against a pinned pack artifact; this repository tests against `contract/mock.mjs` and
 does not import the plugin.
+
+## Project files
+
+- Before a design or technical choice, check `GLOSSARY.md` and `docs/decisions/`. Follow accepted decisions; if one should change, ask and record the new decision.
+- Add a term to `GLOSSARY.md` when its meaning is agreed.
+- Release: raise `version`, add a `## x.y.z` section to `CHANGELOG.md`, `npm run build`, tag `vx.y.z`. `npm run check:release` verifies it.
+- Never commit or push without the user's explicit approval.
 
 ## Non-negotiables
 

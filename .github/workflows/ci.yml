@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,6 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run check:release
       - run: npm test
       - run: npm run test:note
       - name: Build the pack
@@ -30,4 +35,29 @@ jobs:
         with:
           name: openui-official
           path: openui-official.zip
+          if-no-files-found: error
+
+  # Renders examples/preview.openui with the real Janus runtime. Set the repository variable
+  # JANUS_REF to a ref of obsidian-janus that has scripts/openui-preview.mjs to turn this on.
+  janus-compat:
+    if: vars.JANUS_REF != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: bjornclauw/obsidian-janus
+          ref: ${{ vars.JANUS_REF }}
+          path: janus
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Janus
+        run: cd janus && npm ci && npx playwright install --with-deps chromium
+      - name: Render the example
+        run: node janus/scripts/openui-preview.mjs --program examples/preview.openui --pack . --out preview.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview
+          path: preview.png
           if-no-files-found: error

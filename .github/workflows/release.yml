@@ -19,6 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run check:release
       - run: npm test
       - run: npm run test:note
       - name: Check the tag matches the pack version
@@ -38,6 +39,7 @@ jobs:
           zip -r ../openui-official.zip openui-official
       - uses: softprops/action-gh-release@v3
         with:
+          generate_release_notes: true
           files: |
             openui-official.zip
             pack.json
