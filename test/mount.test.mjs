@@ -363,7 +363,11 @@ test("CodeBlock inserts host token HTML unchanged and copies the original code",
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(writes, [code]);
   } finally {
-    Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+    if (navigatorDescriptor) {
+      Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+    } else {
+      delete globalThis.navigator;
+    }
   }
 });
 
